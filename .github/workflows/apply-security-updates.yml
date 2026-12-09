@@ -1,0 +1,43 @@
+name: Apply verified dependency security updates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-security-updates.yml'
+permissions:
+  contents: write
+concurrency:
+  group: apply-security-updates
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve security updates
+        # Revalidate against current main after MFA changes; never force-push.
+        run: |
+          npm pkg set 'overrides.tar=^8.0.2'
+          npm pkg set 'overrides.replace-in-file.glob=^14.0.6' 'overrides.readdir-glob.minimatch=^11.0.8'
+          npm pkg set 'dependencies.sharp=^0.35.6'
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --package-lock-only --ignore-scripts || echo "::warning::Remaining findings will be checked below"
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+      - name: Require no moderate, high or critical vulnerabilities
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Commit verified dependencies
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Apply build-tested dependency security updates"
+          git push origin HEAD:main

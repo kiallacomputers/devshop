@@ -1,0 +1,39 @@
+name: Dependency remediation test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-remediation.yml'
+permissions:
+  contents: read
+jobs:
+  remediation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve compatible security updates
+        run: |
+          npm pkg set 'overrides.tar=^8.0.2'
+          npm pkg set 'overrides.replace-in-file.glob=^14.0.6' 'overrides.readdir-glob.minimatch=^11.0.8'
+          npm pkg set 'dependencies.sharp=^0.35.6'
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --package-lock-only --ignore-scripts || echo "::warning::Some vulnerabilities require further review"
+      - name: Save candidate lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-lockfile
+          path: |
+            package.json
+            package-lock.json
+      - name: Install candidate dependencies
+        run: npm ci
+      - name: Build application
+        run: npm run build
+      - name: Audit candidate dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=moderate

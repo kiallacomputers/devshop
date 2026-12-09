@@ -1,0 +1,23 @@
+name: Dependency security audit
+on:
+  schedule:
+    - cron: '23 19 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare dependency lockfile
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit
+          fi
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
