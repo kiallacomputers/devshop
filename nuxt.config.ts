@@ -1,7 +1,11 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
-  devtools: { enabled: true },
+  devtools: { enabled: process.env.NODE_ENV !== "production" },
+  experimental: {
+    // Immediately recover from stale/missing hashed chunks after a deployment.
+    emitRouteChunkError: "automatic-immediate",
+  },
   app: {
     head: {
       title: "Kialla Computers",
@@ -28,13 +32,31 @@ export default defineNuxtConfig({
     storesDirs: ["./stores/**"],
   },
   runtimeConfig: {
-    supabaseSecretKey: process.env.SUPABASE_SECRET_KEY,
+    supabaseSecretKey: "",
 
-    stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+    stripeSecretKey: "",
 
-    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+    stripeWebhookSecret: "",
+
+    // Server-only Microsoft Graph credentials. Never move these under `public`.
+    microsoftTenantId: process.env.MICROSOFT_TENANT_ID,
+    microsoftClientId: process.env.MICROSOFT_CLIENT_ID,
+    microsoftClientSecret: "",
+    microsoftSenderEmail: process.env.MICROSOFT_SENDER_EMAIL,
+    microsoftSenderName: process.env.MICROSOFT_SENDER_NAME || "Kialla Computers",
+
+    facebookPageId: process.env.FACEBOOK_PAGE_ID,
+    facebookPageAccessToken: "",
+    facebookGraphVersion: process.env.FACEBOOK_GRAPH_VERSION || "v24.0",
+
+    googleMerchantId: process.env.GOOGLE_MERCHANT_ID,
+    googleMerchantServiceAccountEmail: process.env.GOOGLE_MERCHANT_SERVICE_ACCOUNT_EMAIL,
+    googleMerchantServiceAccountPrivateKey: "",
+    googleMerchantDeveloperEmail: process.env.GOOGLE_MERCHANT_DEVELOPER_EMAIL,
+    googleSearchConsoleSiteUrl: process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "sc-domain:kiallacomputers.com.au",
 
     public: {
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://shop.kiallacomputers.com.au",
       supabaseUrl: process.env.SUPABASE_URL,
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
     },

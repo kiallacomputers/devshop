@@ -7,16 +7,29 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "backup:shop": "powershell -ExecutionPolicy Bypass -File ./scripts/backup-kialla.ps1",
+    "backup:verify": "powershell -ExecutionPolicy Bypass -File ./scripts/verify-backup.ps1"
   },
   "dependencies": {
     "@nuxtjs/supabase": "^2.0.9",
     "@nuxtjs/tailwindcss": "^6.14.0",
-    "@pinia/nuxt": "0.11.0",
+    "@pinia/nuxt": "^1.0.1",
     "nuxt": "^4.5.1",
-    "pinia": "^3.0.2",
+    "pinia": "^4.0.2",
     "pinia-plugin-persistedstate": "^4.7.1",
+    "sharp": "^0.35.6",
     "stripe": "^22.4.0",
-    "vue": "^3.5.40"
+    "vue": "^3.5.40",
+    "vue-router": "^5.2.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "replace-in-file": {
+      "glob": "^14.0.6"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
