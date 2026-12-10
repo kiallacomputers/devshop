@@ -121,7 +121,11 @@ const router = useRouter();
 
 const slug = computed(() => String(route.params.slug || ""));
 
-const { visibleCategories } = useStorefrontCategories();
+const { visibleCategories, refresh: refreshCategories } = useStorefrontCategories();
+
+if (!visibleCategories.value.length) {
+  await refreshCategories({ dedupe: "defer" });
+}
 
 const category = computed(() =>
   (visibleCategories.value || []).find((item) => String(item.slug || "") === slug.value) || null,
