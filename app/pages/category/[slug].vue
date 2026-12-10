@@ -144,8 +144,9 @@ const categorySeoDescription = computed(() => {
     ? `Shop ${category.value.name} from Kialla Computers. Browse our current range with secure checkout and Australian delivery.`
     : "Browse products from Kialla Computers.";
 });
-const categorySiteUrl = computed(() => String(useRuntimeConfig().public.siteUrl || "https://shop.kiallacomputers.com.au").replace(/\/$/, ""));
-const categoryCanonical = computed(() => `${categorySiteUrl.value}/category/${encodeURIComponent(slug.value)}`);
+const runtimeConfig = useRuntimeConfig();
+const categorySiteUrl = String(runtimeConfig.public.siteUrl || "https://shop.kiallacomputers.com.au").replace(/\/$/, "");
+const categoryCanonical = computed(() => `${categorySiteUrl}/category/${encodeURIComponent(slug.value)}`);
 
 useSeoMeta({
   title: () => categorySeoTitle.value,
@@ -165,12 +166,12 @@ useHead(() => ({
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Home", item: `${String(useRuntimeConfig().public.siteUrl || "https://shop.kiallacomputers.com.au").replace(/\/$/, "")}/` },
+        { "@type": "ListItem", position: 1, name: "Home", item: `${categorySiteUrl}/` },
         ...(parentCategory.value ? [{
           "@type": "ListItem",
           position: 2,
           name: parentCategory.value.name,
-          item: `${String(useRuntimeConfig().public.siteUrl || "https://shop.kiallacomputers.com.au").replace(/\/$/, "")}/category/${encodeURIComponent(parentCategory.value.slug)}`
+          item: `${categorySiteUrl}/category/${encodeURIComponent(parentCategory.value.slug)}`
         }] : []),
         { "@type": "ListItem", position: parentCategory.value ? 3 : 2, name: category.value.name, item: categoryCanonical.value }
       ]
