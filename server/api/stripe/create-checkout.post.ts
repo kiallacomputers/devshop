@@ -348,6 +348,18 @@ export default defineEventHandler(async (event) => {
     billing_address_collection: "auto",
     });
   } catch (error) {
+    const stripeError = error instanceof Stripe.errors.StripeError ? error : null;
+    await writeSecurityAudit(event, {
+      action: "payment.checkout_session_failed",
+      outcome: "failure",
+      severity: "warning",
+      actorId: userId,
+      details: {
+        stripeErrorType: stripeError?.type || null,
+        stripeErrorCode: stripeError?.code || null,
+        stripeErrorParam: stripeError?.param || null,
+      },
+    });
     throwInternalError(
       event,
       "STRIPE CHECKOUT SESSION ERROR",
