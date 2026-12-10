@@ -412,6 +412,21 @@ export const calculateFreightOptions = async ({
         "",
     ).trim();
 
+  if (!apiKey && String(config.public.siteUrl).replace(/\/+$/, "") === "https://devkc.kiallacomputers.com.au") {
+    return {
+      postcode: destinationPostcode,
+      originPostcode,
+      freeDelivery: false,
+      package: packageDetails,
+      rates: [{
+        code: "DEVKC_TEST_PARCEL",
+        name: "DevKC Test Parcel (simulated)",
+        price: 12,
+        free: false,
+      }] satisfies FreightRate[],
+    };
+  }
+
   if (!apiKey) {
     throw createError({
       statusCode: 500,
