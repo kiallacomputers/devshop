@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const suburb = clean(body?.suburb);
   const state = clean(body?.state).toUpperCase();
   const postcode = clean(body?.postcode);
-  const label = clean(body?.label) || null;
+  const label = clean(body?.label) || "Delivery Address";
   const phone = clean(body?.phone) || null;
 
   if (fullName.length > 160 || address1.length > 250 || (address2?.length || 0) > 250 || suburb.length > 120 || (label?.length || 0) > 80 || (phone?.length || 0) > 60) {
@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
       user_id: userId,
       label,
       full_name: fullName,
+      recipient_name: fullName,
       address_line_1: address1,
       address_line_2: address2,
       suburb,
