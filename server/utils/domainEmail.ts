@@ -1,3 +1,4 @@
+import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { redactString } from "~~/server/utils/secretRedaction";
 
 type EmailRecipient = {
@@ -68,6 +69,33 @@ export async function sendDomainEmail(options: SendDomainEmailOptions) {
     );
   }
 
+  const requestedRecipients = (Array.isArray(options.to) ? options.to : [options.to])
+    .filter((recipient) => recipient?.address);
+  const allowedAddresses = new Set([senderEmail.toLowerCase()]);
+  const otherAddresses = [...new Set(requestedRecipients.map(({ address }) => address.trim().toLowerCase()))]
+    .filter((address) => !allowedAddresses.has(address));
+
+  if (otherAddresses.length) {
+    const supabase = getAdminSupabase();
+    const { data: admins, error } = await supabase
+      .from("admin_users")
+      .select("id")
+      .in("email", otherAddresses)
+      .in("role", ["admin", "superadmin"]);
+    if (error) throw new Error("Unable to verify DevKC email recipients.");
+
+    await Promise.all((admins || []).map(async ({ id }) => {
+      const { data } = await supabase.auth.admin.getUserById(id);
+      const user = data?.user;
+      const email = user?.email?.toLowerCase();
+      const banned = user?.banned_until && Date.parse(user.banned_until) > Date.now();
+      if (email && user.email_confirmed_at && !banned) allowedAddresses.add(email);
+    }));
+  }
+
+  const recipients = requestedRecipients.filter(({ address }) => allowedAddresses.has(address.trim().toLowerCase()));
+  if (!recipients.length) throw new Error("DevKC email delivery requires an approved recipient.");
+
   const tokenBody = new URLSearchParams({
     client_id: clientId,
     client_secret: clientSecret,
@@ -95,19 +123,12 @@ export async function sendDomainEmail(options: SendDomainEmailOptions) {
     throw new Error("Microsoft Graph did not return an access token.");
   }
 
-  const recipients = Array.isArray(options.to) ? options.to : [options.to];
-  const toRecipients = recipients
-    .filter((recipient) => recipient?.address)
-    .map((recipient) => ({
-      emailAddress: {
-        address: recipient.address,
-        ...(recipient.name ? { name: recipient.name } : {}),
-      },
-    }));
-
-  if (!toRecipients.length) {
-    throw new Error("At least one email recipient is required.");
-  }
+  const toRecipients = recipients.map((recipient) => ({
+    emailAddress: {
+      address: recipient.address,
+      ...(recipient.name ? { name: recipient.name } : {}),
+    },
+  }));
 
   const graphResponse = await fetch(
     `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}/sendMail`,
