@@ -1,5 +1,6 @@
 [build]
-  command = "npm run build"
+  # The Netlify function reads this key at runtime. Keep it out of the Nuxt build.
+  command = "env -u SUPABASE_SECRET_KEY npm run build"
   publish = "dist"
 
 # Nuxt/Vite assets are content-hashed. Cache them for a long time, while
