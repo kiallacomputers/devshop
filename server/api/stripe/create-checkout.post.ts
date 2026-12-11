@@ -27,6 +27,9 @@ export default defineEventHandler(async (event) => {
   });
   const config = useRuntimeConfig();
   const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || config.stripeSecretKey || "").trim();
+  if (!/^(sk|rk)_test_\S+$/.test(stripeSecretKey)) {
+    throw createError({ statusCode: 503, statusMessage: "Sandbox requires a Stripe test-mode secret key." });
+  }
 
   if (!stripeSecretKey) {
     throw createError({ statusCode: 500, statusMessage: "Stripe is not configured" });

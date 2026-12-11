@@ -12,6 +12,9 @@ export default defineEventHandler(async (event) => {
 
   const config = useRuntimeConfig();
   const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || config.stripeSecretKey || "").trim();
+  if (!/^(sk|rk)_test_\S+$/.test(stripeSecretKey)) {
+    throw createError({ statusCode: 503, statusMessage: "Sandbox requires a Stripe test-mode secret key." });
+  }
   const stripeWebhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || config.stripeWebhookSecret || "").trim();
 
   if (!stripeSecretKey) {
@@ -74,6 +77,10 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       statusMessage: "Invalid Stripe webhook signature",
     });
+  }
+
+  if (stripeEvent.livemode !== false) {
+    throw createError({ statusCode: 400, statusMessage: "Live Stripe events are not accepted in sandbox." });
   }
 
   console.log("EVENT ID:", stripeEvent.id);
