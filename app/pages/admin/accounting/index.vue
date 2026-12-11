@@ -8,6 +8,14 @@
 
     <div v-if="err" class="mb-4 rounded-lg bg-red-50 p-3 text-red-700">{{ err }}</div>
 
+    <section v-if="recoveryCount === null || recoveryCount > 0" class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="status">
+      <h2 class="font-black text-amber-900">Accounting recovery</h2>
+      <p v-if="recoveryCount === null" class="text-sm text-amber-900">{{ recoveryError ? 'Unable to check outstanding paid orders. Refresh to retry.' : 'Checking outstanding paid orders…' }}</p>
+      <p v-else class="text-sm text-amber-900">{{ recoveryCount === 500 ? '500 or more' : recoveryCount }} paid orders require accounting posting. Retrying does not charge customers again.</p>
+      <NuxtLink to="/admin/accounting/invoices" class="mt-2 inline-block font-bold underline text-amber-900">Review unposted orders</NuxtLink>
+    </section>
+    <section v-else class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">Accounting recovery: no outstanding paid orders.</section>
+
     <section class="admin-panel p-5">
       <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-black">Business Snapshot</h2><p class="text-sm text-slate-500">Current financial position and {{ fyLabel }} performance.</p></div><button class="btn-secondary" @click="load">Refresh</button></div>
       <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
@@ -88,6 +96,8 @@
 definePageMeta({ layout: "admin", middleware: ["admin"] });
 const { adminFetch, isSuperAdmin } = useAdminFetch();
 const accounts = ref<any[]>([]), journals = ref<any[]>([]), trial = ref<any[]>([]), dash = ref<any>({ summary:{}, monthly:[], overdue_invoices:[], overdue_bills:[] }), err = ref("");
+const recoveryCount = ref<number | null>(null);
+const recoveryError = ref(false);
 const openToolGroup = ref('daily');
 const accountingToolGroups = [
   { id:'daily', icon:'🧾', label:'Daily Accounting', description:'Accounts, journals, invoicing, receivables, suppliers, payables and banking.', tools:[
@@ -125,12 +135,16 @@ async function load() {
   err.value = "";
   try {
     if (!isSuperAdmin.value) return navigateTo("/admin");
+    recoveryCount.value = null;
+    recoveryError.value = false;
+    const recovery = adminFetch("/api/admin/accounting/unposted-orders").then((rows: any) => { if (!Array.isArray(rows)) throw new Error("Invalid recovery response"); recoveryCount.value = rows.length; }).catch(() => { recoveryError.value = true; });
     [accounts.value, journals.value, trial.value, dash.value] = await Promise.all([
       adminFetch("/api/admin/accounting/accounts"),
       adminFetch("/api/admin/accounting/journals"),
       adminFetch("/api/admin/accounting/trial-balance"),
       adminFetch("/api/admin/accounting/dashboard"),
     ]);
+    await recovery;
   } catch (e: any) {
     err.value = e?.data?.statusMessage || e.message;
   }
