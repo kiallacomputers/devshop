@@ -1,4 +1,4 @@
-import { getAdminSupabase, getAdminUser, requireAdmin } from "~~/server/utils/adminAuth";
+import { getAdminSupabase, getAdminUser } from "~~/server/utils/adminAuth";
 
 type AnyRow = Record<string, any>;
 
@@ -33,7 +33,6 @@ const chunk = <T>(values: T[], size = 250) => {
 };
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
   const adminContext = await getAdminUser(event);
   if (!adminContext.user) {
     throw createError({ statusCode: 401, statusMessage: "Authentication required" });
@@ -56,13 +55,14 @@ export default defineEventHandler(async (event) => {
     quotesResult,
     crmProfilesResult,
     adminsResult,
+    listedUsers,
   ] = await Promise.all([
     supabase
       .from("products")
       .select(`
-        id,name,slug,product_code,stock,active,has_variants,buy_price_ex_gst,price,images,category_id,
+        id,name,slug,product_code,stock,active,has_variants,buy_price_ex_gst,category_id,
         categories(id,name),
-        product_variants(id,product_id,name,product_code,stock,active,price,images,sort_order)
+        product_variants(id,product_id,name,product_code,stock,active)
       `)
       .order("name", { ascending: true }),
     supabase.from("categories").select("id", { count: "exact", head: true }),
@@ -94,6 +94,7 @@ export default defineEventHandler(async (event) => {
       .order("created_at", { ascending: false })
       .limit(5000),
     supabase.from("admin_users").select("id").limit(1000),
+    Promise.resolve().then(() => supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })).catch(() => null),
   ]);
 
   for (const result of [productsResult, categoriesResult, ordersResult, recentOrdersResult]) {
@@ -350,8 +351,8 @@ export default defineEventHandler(async (event) => {
   let customerUsers: AnyRow[] = [];
   let authUsersLoaded = false;
   try {
-    const listed = await (supabase.auth.admin as any).listUsers({ page: 1, perPage: 1000 });
-    if (!listed?.error) {
+    const listed = listedUsers;
+    if (listed && !listed.error) {
       customerUsers = listed?.data?.users || [];
       authUsersLoaded = true;
     }
