@@ -50,7 +50,7 @@ export const getAdminSupabase = () => {
   );
 };
 
-export const getAdminUser = async (
+const resolveAdminUser = async (
   event: H3Event,
 ) => {
   let user: any = null;
@@ -169,6 +169,17 @@ export const getAdminUser = async (
     securityGroup: group ? { id: group.id, name: group.name } : null,
     permissions,
   };
+};
+
+// Reuse identity and role lookup only within the same HTTP request.
+// Every new request still performs its own authentication and authorization.
+const adminIdentityRequests = new WeakMap<H3Event, ReturnType<typeof resolveAdminUser>>();
+export const getAdminUser = (event: H3Event) => {
+  const existing = adminIdentityRequests.get(event);
+  if (existing) return existing;
+  const pending = resolveAdminUser(event);
+  adminIdentityRequests.set(event, pending);
+  return pending;
 };
 
 // Mandatory by default; explicit emergency configuration override only.
