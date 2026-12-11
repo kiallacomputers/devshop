@@ -1,4 +1,4 @@
-import { getAdminSupabase, getAdminUser } from "~~/server/utils/adminAuth";
+import { getAdminSupabase, getAdminUser, requireAdmin } from "~~/server/utils/adminAuth";
 
 type AnyRow = Record<string, any>;
 
@@ -33,6 +33,7 @@ const chunk = <T>(values: T[], size = 250) => {
 };
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event);
   const adminContext = await getAdminUser(event);
   if (!adminContext.user) {
     throw createError({ statusCode: 401, statusMessage: "Authentication required" });
