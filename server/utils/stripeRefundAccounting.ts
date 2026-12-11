@@ -19,5 +19,10 @@ export async function reconcileStripeRefund(stripe: Stripe, refundId: string) {
  if(Math.round(Number(order.total)*100)!==session.amount_total) throw createError({statusCode:409,statusMessage:"Refund order amount mismatch"});
  const {data,error:postingError}=await db.rpc("post_verified_stripe_refund",{p_order_id:order.id,p_refund_id:refund.id,p_amount:refund.amount/100,p_date:new Date(refund.created*1000).toISOString().slice(0,10)});
  if(postingError || !data) throw createError({statusCode:503,statusMessage:"Refund accounting posting failed",cause:postingError});
+ const requestId=refund.metadata?.request_id;
+ if(requestId && /^[0-9a-f-]{36}$/i.test(requestId)){
+  const {error:trackingError}=await db.from("accounting_refund_requests").update({stripe_refund_id:refund.id,status:"succeeded",accounting:"posted"}).eq("request_id",requestId).eq("order_id",order.id).eq("amount_cents",refund.amount);
+  if(trackingError)throw createError({statusCode:503,statusMessage:"Refund tracking update failed"});
+ }
  return {received:true,refundRecorded:true};
 }

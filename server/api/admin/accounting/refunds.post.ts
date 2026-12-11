@@ -26,10 +26,16 @@ export default defineEventHandler(async event => {
  // Stripe atomically enforces the remaining refundable balance, including concurrent refunds.
  // Do not pre-reject based on current remaining balance: a retry of an already successful
  // request must reach Stripe with the same idempotency key.
- const refund=await stripe.refunds.create({payment_intent:intentId,amount:cents,metadata:{order_id:String(id),request_id:requestId}},{idempotencyKey:"devkc-refund-"+id+"-"+requestId});
+ const {data:reservation,error:reserveError}=await db.rpc("reserve_refund_request",{p_request:requestId,p_order:id,p_cents:cents});
+ if(reserveError||!reservation)throw createError({statusCode:409,statusMessage:"Unresolved refund request exists; reconcile before proceeding"});
+ if(!reservation.stripe_refund_id && Date.now()-Date.parse(reservation.created_at)>20*3600*1000)throw createError({statusCode:409,statusMessage:"Refund request expired; manual reconciliation required"});
+ const refund=reservation.stripe_refund_id ? await stripe.refunds.retrieve(reservation.stripe_refund_id) : await stripe.refunds.create({payment_intent:intentId,amount:cents,metadata:{order_id:String(id),request_id:requestId}},{idempotencyKey:"devkc-refund-"+id+"-"+requestId});
+ const {error:saveError}=await db.from("accounting_refund_requests").update({stripe_refund_id:refund.id,status:refund.status}).eq("request_id",requestId);
+ if(saveError)throw createError({statusCode:503,statusMessage:"Refund outcome requires reconciliation"});
  let accounting="pending";
  if(refund.status==="succeeded"){
   try{await reconcileStripeRefund(stripe,refund.id);accounting="posted";}catch{accounting="requires_reconciliation";}
  }
+ await db.from("accounting_refund_requests").update({accounting}).eq("request_id",requestId);
  return {refund_id:refund.id,status:refund.status,amount_cents:refund.amount,accounting};
 });

@@ -119,6 +119,7 @@ const accountingToolGroups = [
   ]},
   { id:'control', icon:'🛡️', label:'Administration & Control', description:'Period locking, accounting health checks and audit controls.', tools:[
     { icon:'🔒', label:'Period Close', to:'/admin/accounting/period-close', color:'tool-rose' },
+    { icon:'💳', label:'Stripe Refunds', to:'/admin/accounting/refunds', color:'tool-amber' },
     { icon:'🔄', label:'Recovery History', to:'/admin/accounting/recovery', color:'tool-amber' },
     { icon:'🛡️', label:'Accounting Health', to:'/admin/accounting/audit', color:'tool-slate' },
   ]},
