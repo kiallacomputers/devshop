@@ -1,10 +1,34 @@
-<template><main class="mx-auto max-w-3xl p-6"><div class="print:hidden mb-5 flex gap-4"><NuxtLink to="/admin/accounting/refunds">Back to refunds</NuxtLink><button v-if="note" @click="printNote">Print / Save PDF</button></div><p v-if="error">{{error}}</p><p v-else-if="!note">Loading…</p><article v-else class="border p-8 bg-white text-black"><p class="font-bold">KIALLA COMPUTERS · SANDBOX</p><h1 class="text-3xl font-black">Draft credit note</h1><p>Not a tax adjustment note · Test only</p><hr class="my-5"/><p>Reference: {{note.number}}</p><p>Date: {{note.refund.refund_date}}</p><p>Original invoice: {{note.invoice.invoice_number}}</p><p>Customer: {{note.invoice.customer_name || 'Customer'}}</p><p>Stripe refund: {{note.refund.stripe_refund_id}}</p><table class="my-5 w-full"><tbody><tr><td>Refund excluding GST</td><td class="text-right">{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr><tr><td>GST adjustment</td><td class="text-right">{{money(note.refund.gst_amount)}}</td></tr><tr class="border-t font-bold"><td>Total credit AUD</td><td class="text-right">{{money(note.refund.amount)}}</td></tr></tbody></table><p>Reason: Stripe payment refund. Financial refund only. No stock return implied.</p></article><section v-if="note" class="print:hidden mt-5 rounded border p-4"><button class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="preview">Preview customer notification</button><div v-if="notification" class="mt-3"><b>{{notification.subject}}</b><pre class="whitespace-pre-wrap font-sans">{{notification.body}}</pre></div></section></main></template>
+<template>
+<main class="mx-auto max-w-4xl p-6">
+<div class="print:hidden mb-5 flex items-center gap-4"><NuxtLink to="/admin/accounting/refunds" class="rounded-lg border px-4 py-2 font-semibold">Back to refunds</NuxtLink><button v-if="note" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="printNote">Print / Save PDF</button></div>
+<p v-if="error" role="alert">{{error}}</p><p v-else-if="!note">Loading…</p>
+<article v-if="note" id="credit-document" class="credit-paper">
+<header class="credit-header"><img :src="note.logo" alt="Kialla Computers logo"/><div class="company"><h1>KIALLA COMPUTERS</h1><p>Computer Sales, Service &amp; ICT Solutions</p></div><div class="doc-type">CREDIT NOTE<br/><small>SANDBOX DRAFT</small></div></header>
+<div class="metadata"><div><b>Credit note: {{note.number}}</b><p>Original invoice: {{note.invoice.invoice_number}}</p><p>Order: #{{note.refund.order_id}}</p></div><div>Date: {{formatDate(note.refund.refund_date)}}</div></div>
+<section class="customer"><h2>CREDIT TO</h2><p>{{note.invoice.customer_name || 'Customer'}}</p></section>
+<section class="customer"><h2>REFUND DETAILS</h2><p>Payment method: Stripe</p><p class="reference">Refund reference: {{note.refund.stripe_refund_id}}</p></section>
+<table class="credit-table"><thead><tr><th>DESCRIPTION</th><th>AMOUNT (AUD)</th></tr></thead><tbody><tr><td>Payment refund against {{note.invoice.invoice_number}}</td><td>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr></tbody></table>
+<div class="totals"><div><span>Subtotal (excl. GST)</span><span>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</span></div><div><span>GST adjustment</span><span>{{money(note.refund.gst_amount)}}</span></div><div class="total"><span>TOTAL CREDIT</span><span>{{money(note.refund.amount)}}</span></div></div>
+<footer><p>Thank you for choosing Kialla Computers.</p><p>Please retain this credit note with your original invoice.</p><p class="draft">Sandbox draft only — not a tax adjustment note. Financial refund only; no stock return implied.</p></footer>
+</article>
+<section v-if="note" class="print:hidden mt-5 rounded border p-4"><button class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="preview">Preview customer notification</button><div v-if="notification" class="mt-3"><b>{{notification.subject}}</b><pre class="whitespace-pre-wrap font-sans">{{notification.body}}</pre></div></section>
+</main></template>
 <script setup lang="ts">
 definePageMeta({layout:"admin",middleware:["admin","superadmin"]});
 const {adminFetch}=useAdminFetch();const route=useRoute();const note=ref<any>(null),error=ref("");
 const money=(v:any)=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(Number(v));
 const notification=ref<any>(null);
 async function preview(){try{notification.value=await adminFetch("/api/admin/accounting/refunds/notification-preview?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load notification preview.";}}
+function formatDate(v:string){const parts=String(v).slice(0,10).split("-");return parts.length===3?parts.reverse().join("/"):v;}
 function printNote(){window.print()}
 onMounted(async()=>{try{note.value=await adminFetch("/api/admin/accounting/refunds/credit-note?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load credit note.";}});
 </script>
+<style scoped>
+.credit-paper{background:white;color:#111;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;padding:48px;min-height:850px;border:1px solid #ddd;box-shadow:0 2px 10px #0000000d}
+.credit-header{display:flex;align-items:flex-start;gap:18px;border-bottom:1px solid #222;padding-bottom:18px;margin-bottom:24px}
+.credit-header img{width:85px;height:85px;object-fit:contain}.company{flex:1}.company h1{font-size:25px;font-weight:700;line-height:1.2;margin:6px 0 8px}.company p{font-size:12px}.doc-type{font-weight:700;text-align:right;white-space:nowrap}.doc-type small{font-size:10px;color:#555}
+.metadata{display:flex;justify-content:space-between;gap:16px;margin-bottom:28px}.customer{margin-bottom:22px}.customer h2{font-size:13px;font-weight:700;margin-bottom:8px}.reference{overflow-wrap:anywhere}
+.credit-table{width:100%;border-collapse:collapse;margin-top:26px}.credit-table th,.credit-table td{padding:10px 0;border-bottom:1px solid #222;text-align:left}.credit-table th:last-child,.credit-table td:last-child{text-align:right;white-space:nowrap}.totals{width:min(100%,300px);margin:22px 0 36px auto}.totals div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.totals .total{border-top:1px solid #222;margin-top:8px;padding-top:10px;font-weight:700;font-size:16px}footer{font-size:12px}.draft{margin-top:18px;color:#555;font-size:10px}
+@media(max-width:600px){.credit-paper{padding:20px;min-height:0}.credit-header{flex-wrap:wrap}.company h1{font-size:20px}.doc-type{text-align:left}.metadata{flex-wrap:wrap}}
+@media print{ @page{size:A4;margin:12mm} :global(body *){visibility:hidden} #credit-document,#credit-document *{visibility:visible} #credit-document{position:absolute;left:0;top:0;width:100%;min-height:0;padding:0;border:0;box-shadow:none} }
+</style>
