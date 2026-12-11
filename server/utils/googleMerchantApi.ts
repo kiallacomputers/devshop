@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 const b64url=(input:string|Buffer)=>Buffer.from(input).toString("base64url");
 
 export const getGoogleMerchantAccessToken=async(event:any)=>{
+  throw createError({statusCode:403,statusMessage:"Google Merchant access is disabled in DevKC."});
   const c=useRuntimeConfig(event);
   const email=String(c.googleMerchantServiceAccountEmail||"").trim();
   const rawKey=String(process.env.GOOGLE_MERCHANT_SERVICE_ACCOUNT_PRIVATE_KEY||c.googleMerchantServiceAccountPrivateKey||"").trim();

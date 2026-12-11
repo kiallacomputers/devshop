@@ -22,6 +22,7 @@ const isKiallaProductUrl = (value: string) => {
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
+  throw createError({ statusCode: 403, statusMessage: "Facebook publishing is disabled in DevKC." });
 
   const body = await readBody<PublishBody>(event);
   const message = String(body?.message || "").trim();

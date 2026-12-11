@@ -21,7 +21,7 @@ export const getSiteOrigin = (_event?: H3Event) => {
       process.env.SITE_URL,
   );
 
-  if (configured) return configured;
+  if (configured === "https://devkc.kiallacomputers.com.au") return configured;
 
   // Keep development convenient without trusting the incoming Host header in
   // production redirects, password-reset links or customer emails.
@@ -29,5 +29,5 @@ export const getSiteOrigin = (_event?: H3Event) => {
     return "http://localhost:3000";
   }
 
-  return "https://shop.kiallacomputers.com.au";
+  return "https://devkc.kiallacomputers.com.au";
 };

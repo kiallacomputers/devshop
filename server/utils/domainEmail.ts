@@ -94,7 +94,7 @@ export async function sendDomainEmail(options: SendDomainEmailOptions) {
   }
 
   const recipients = requestedRecipients.filter(({ address }) => allowedAddresses.has(address.trim().toLowerCase()));
-  if (!recipients.length) throw new Error("DevKC email delivery requires an approved recipient.");
+  if (!recipients.length || recipients.length !== requestedRecipients.length) throw new Error("DevKC email delivery requires an approved recipient.");
 
   const tokenBody = new URLSearchParams({
     client_id: clientId,
@@ -140,7 +140,7 @@ export async function sendDomainEmail(options: SendDomainEmailOptions) {
       },
       body: JSON.stringify({
         message: {
-          subject: options.subject,
+          subject: `[DEVKC TEST] ${options.subject}`,
           body: { contentType: "HTML", content: options.html },
           toRecipients,
           ...(options.replyTo?.length

@@ -2,6 +2,7 @@ import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { firstProductImage, seoDescription, xmlEscape } from "~~/server/utils/productSeo";
 
 export default defineEventHandler(async (event) => {
+  throw createError({ statusCode: 404, statusMessage: "Merchant feed disabled in DevKC." });
   const s = getAdminSupabase();
   const site = String(useRuntimeConfig(event).public.siteUrl || "https://shop.kiallacomputers.com.au").replace(/\/$/, "");
   const { data, error } = await s.from("products")

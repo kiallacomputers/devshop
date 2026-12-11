@@ -10,7 +10,7 @@ const shell = (title: string, intro: string, buttonText: string, buttonUrl: stri
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
             <tr>
               <td style="padding:24px 30px 10px;background:#0f172a;text-align:center;">
-                <img src="https://shop.kiallacomputers.com.au/kialla-computers-logo.png" alt="Kialla Computers" width="800" style="display:inline-block;width:800px;max-width:100%;height:auto;border:0;" />
+                <img src="https://devkc.kiallacomputers.com.au/kialla-computers-logo.png" alt="Kialla Computers" width="800" style="display:inline-block;width:800px;max-width:100%;height:auto;border:0;" />
               </td>
             </tr>
             <tr>
@@ -79,7 +79,7 @@ export async function sendMfaResetEmail(email: string) {
     subject: "Security alert: your Kialla Computers authenticator was reset",
     html: shell("Your authenticator was reset",
       "Your registered authenticator has been removed. Sign in again and configure a new authenticator. If you did not request this change, contact Kialla Computers immediately and change your password.",
-      "Account security", "https://shop.kiallacomputers.com.au/account/security",
+      "Account security", "https://devkc.kiallacomputers.com.au/account/security",
       "Never share your password, authenticator codes or recovery codes with anyone."),
   });
 }
