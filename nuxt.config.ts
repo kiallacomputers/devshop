@@ -1,3 +1,10 @@
+// DevKC must never build against the production Supabase project.
+const sandboxSupabaseUrl = "https://jwnpjwgjmufxipttjqdp.supabase.co";
+const configuredSupabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+if (configuredSupabaseUrl !== sandboxSupabaseUrl) {
+  throw new Error("DevKC requires the approved sandbox Supabase URL.");
+}
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
@@ -24,7 +31,7 @@ export default defineNuxtConfig({
     "pinia-plugin-persistedstate/nuxt",
   ],
   supabase: {
-    url: process.env.SUPABASE_URL,
+    url: sandboxSupabaseUrl,
     key: process.env.SUPABASE_ANON_KEY,
     redirect: false,
   },
@@ -56,8 +63,8 @@ export default defineNuxtConfig({
     googleSearchConsoleSiteUrl: process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "sc-domain:kiallacomputers.com.au",
 
     public: {
-      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://shop.kiallacomputers.com.au",
-      supabaseUrl: process.env.SUPABASE_URL,
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://devkc.kiallacomputers.com.au",
+      supabaseUrl: sandboxSupabaseUrl,
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
     },
   },

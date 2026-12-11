@@ -18,6 +18,10 @@ export const getAdminSupabase = () => {
     config.supabaseSecretKey ||
     process.env.SUPABASE_SECRET_KEY;
 
+  if (String(supabaseUrl || "").trim().replace(/\/+$/, "") !== "https://jwnpjwgjmufxipttjqdp.supabase.co") {
+    throw createError({ statusCode: 503, statusMessage: "DevKC database isolation check failed." });
+  }
+
   if (!supabaseUrl) {
     throw createError({
       statusCode: 500,
