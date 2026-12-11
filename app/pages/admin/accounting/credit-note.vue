@@ -1,5 +1,5 @@
 <template>
-<main class="mx-auto max-w-4xl p-6">
+<main class="mx-auto max-w-[850px] p-6">
 <div class="print:hidden mb-5 flex items-center gap-4"><NuxtLink to="/admin/accounting/refunds" class="rounded-lg border px-4 py-2 font-semibold">Back to refunds</NuxtLink><button v-if="note" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="printNote">Print / Save PDF</button></div>
 <p v-if="error" role="alert">{{error}}</p><p v-else-if="!note">Loading…</p>
 <article v-if="note" id="credit-document" class="credit-paper">
@@ -24,11 +24,11 @@ function printNote(){window.print()}
 onMounted(async()=>{try{note.value=await adminFetch("/api/admin/accounting/refunds/credit-note?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load credit note.";}});
 </script>
 <style scoped>
-.credit-paper{background:white;color:#111;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;padding:48px;min-height:850px;border:1px solid #ddd;box-shadow:0 2px 10px #0000000d}
+.credit-paper{background:white;color:#111;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;box-sizing:border-box;width:100%;max-width:210mm;margin-inline:auto;padding:16mm;min-height:297mm;border:1px solid #ddd;box-shadow:0 2px 10px #0000000d}
 .credit-header{display:flex;align-items:flex-start;gap:18px;border-bottom:1px solid #222;padding-bottom:18px;margin-bottom:24px}
 .credit-header img{width:85px;height:85px;object-fit:contain}.company{flex:1}.company h1{font-size:25px;font-weight:700;line-height:1.2;margin:6px 0 8px}.company p{font-size:12px}.doc-type{font-weight:700;text-align:right;white-space:nowrap}.doc-type small{font-size:10px;color:#555}
 .metadata{display:flex;justify-content:space-between;gap:16px;margin-bottom:28px}.customer{margin-bottom:22px}.customer h2{font-size:13px;font-weight:700;margin-bottom:8px}.reference{overflow-wrap:anywhere}
 .credit-table{width:100%;border-collapse:collapse;margin-top:26px}.credit-table th,.credit-table td{padding:10px 0;border-bottom:1px solid #222;text-align:left}.credit-table th:last-child,.credit-table td:last-child{text-align:right;white-space:nowrap}.totals{width:min(100%,300px);margin:22px 0 36px auto}.totals div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.totals .total{border-top:1px solid #222;margin-top:8px;padding-top:10px;font-weight:700;font-size:16px}footer{font-size:12px}.draft{margin-top:18px;color:#555;font-size:10px}
 @media(max-width:600px){.credit-paper{padding:20px;min-height:0}.credit-header{flex-wrap:wrap}.company h1{font-size:20px}.doc-type{text-align:left}.metadata{flex-wrap:wrap}}
-@media print{ @page{size:A4;margin:12mm} :global(body *){visibility:hidden} #credit-document,#credit-document *{visibility:visible} #credit-document{position:absolute;left:0;top:0;width:100%;min-height:0;padding:0;border:0;box-shadow:none} }
+@media print{ @page{size:A4 portrait;margin:12mm} :global(body *){visibility:hidden} #credit-document,#credit-document *{visibility:visible} #credit-document{position:absolute;left:0;top:0;width:186mm;max-width:186mm;min-height:0;margin:0;padding:0;border:0;box-shadow:none} }
 </style>
