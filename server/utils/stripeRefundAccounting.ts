@@ -1,0 +1,23 @@
+import Stripe from "stripe";
+import { getAdminSupabase } from "~~/server/utils/adminAuth";
+
+export async function reconcileStripeRefund(stripe: Stripe, refundId: string) {
+ const refund = await stripe.refunds.retrieve(refundId);
+ if (refund.status !== "succeeded") return {received:true, ignored:true, reason:"Refund not succeeded"};
+ if (refund.currency !== "aud" || !Number.isSafeInteger(refund.amount) || refund.amount <= 0) throw createError({statusCode:400,statusMessage:"Invalid refund amount or currency"});
+ const intentId = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+ if (!intentId) throw createError({statusCode:503,statusMessage:"Refund payment intent missing"});
+ const intent = await stripe.paymentIntents.retrieve(intentId);
+ if (intent.livemode !== false || intent.currency !== "aud" || intent.status !== "succeeded") throw createError({statusCode:400,statusMessage:"Invalid sandbox refund payment"});
+ const sessions = await stripe.checkout.sessions.list({payment_intent:intentId,limit:2});
+ if (sessions.data.length !== 1 || sessions.has_more) throw createError({statusCode:503,statusMessage:"Refund checkout session could not be uniquely identified"});
+ const session = sessions.data[0]!;
+ if (session.livemode !== false || session.payment_status !== "paid" || session.currency !== "aud" || !session.id.startsWith("cs_test_") || session.amount_total !== intent.amount_received) throw createError({statusCode:400,statusMessage:"Invalid sandbox refund checkout"});
+ const db=getAdminSupabase();
+ const {data:order,error}=await db.from("orders").select("id,total").eq("stripe_session_id",session.id).maybeSingle();
+ if(error || !order) throw createError({statusCode:503,statusMessage:"Refund order not available"});
+ if(Math.round(Number(order.total)*100)!==session.amount_total) throw createError({statusCode:409,statusMessage:"Refund order amount mismatch"});
+ const {data,error:postingError}=await db.rpc("post_verified_stripe_refund",{p_order_id:order.id,p_refund_id:refund.id,p_amount:refund.amount/100,p_date:new Date(refund.created*1000).toISOString().slice(0,10)});
+ if(postingError || !data) throw createError({statusCode:503,statusMessage:"Refund accounting posting failed",cause:postingError});
+ return {received:true,refundRecorded:true};
+}

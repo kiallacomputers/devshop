@@ -1,3 +1,4 @@
+import { reconcileStripeRefund } from "~~/server/utils/stripeRefundAccounting";
 import Stripe from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { sendOrderEmails } from "~~/server/utils/orderEmail";
@@ -85,6 +86,11 @@ export default defineEventHandler(async (event) => {
 
   console.log("EVENT ID:", stripeEvent.id);
   console.log("EVENT TYPE:", stripeEvent.type);
+
+  if (stripeEvent.type === "refund.created" || stripeEvent.type === "refund.updated" || stripeEvent.type === "charge.refund.updated") {
+    return await reconcileStripeRefund(stripe, (stripeEvent.data.object as Stripe.Refund).id);
+  }
+
 
   if (stripeEvent.type !== "checkout.session.completed" && stripeEvent.type !== "checkout.session.async_payment_succeeded") {
     console.log("IGNORED EVENT:", stripeEvent.type);
