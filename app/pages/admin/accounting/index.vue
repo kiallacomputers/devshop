@@ -13,6 +13,7 @@
       <p v-if="recoveryCount === null" class="text-sm text-amber-900">{{ recoveryError ? 'Unable to check outstanding paid orders. Refresh to retry.' : 'Checking outstanding paid orders…' }}</p>
       <p v-else class="text-sm text-amber-900">{{ recoveryCount === 500 ? '500 or more' : recoveryCount }} paid orders require accounting posting. Retrying does not charge customers again.</p>
       <NuxtLink to="/admin/accounting/invoices" class="mt-2 inline-block font-bold underline text-amber-900">Review unposted orders</NuxtLink>
+      <NuxtLink to="/admin/accounting/recovery" class="ml-4 font-bold underline text-amber-900">Recovery history</NuxtLink>
     </section>
     <section v-else class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">Accounting recovery: no outstanding paid orders.</section>
 
@@ -118,6 +119,7 @@ const accountingToolGroups = [
   ]},
   { id:'control', icon:'🛡️', label:'Administration & Control', description:'Period locking, accounting health checks and audit controls.', tools:[
     { icon:'🔒', label:'Period Close', to:'/admin/accounting/period-close', color:'tool-rose' },
+    { icon:'🔄', label:'Recovery History', to:'/admin/accounting/recovery', color:'tool-amber' },
     { icon:'🛡️', label:'Accounting Health', to:'/admin/accounting/audit', color:'tool-slate' },
   ]},
 ];
