@@ -1,0 +1,27 @@
+import Stripe from "stripe";
+import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
+export default defineEventHandler(async event=>{
+ await requireSuperAdmin(event);setHeader(event,"Cache-Control","no-store");
+ const id=Number(getQuery(event).order_id);
+ if(!Number.isSafeInteger(id)||id<=0)throw createError({statusCode:400,statusMessage:"Invalid order number"});
+ const key=String(process.env.STRIPE_SECRET_KEY||useRuntimeConfig().stripeSecretKey||"").trim();
+ if(String(process.env.SUPABASE_URL||"").trim().replace(/\/+$/,"")!=="https://jwnpjwgjmufxipttjqdp.supabase.co"||!/^(sk|rk)_test_\S+$/.test(key))throw createError({statusCode:503,statusMessage:"Sandbox isolation check failed"});
+ const db=getAdminSupabase();
+ const {data:o,error}=await db.from("orders").select("id,total,status,stripe_session_id").eq("id",id).single();
+ if(error||!o||o.status!=="paid"||!o.stripe_session_id?.startsWith("cs_test_"))throw createError({statusCode:404,statusMessage:"Eligible order not found"});
+ const {data:i,error:ie}=await db.from("accounting_invoices").select("invoice_number,total,paid_amount,status").eq("order_id",id).single();
+ if(ie||!i||i.status!=="paid")throw createError({statusCode:409,statusMessage:"Paid invoice unavailable"});
+ const stripe=new Stripe(key);
+ const s=await stripe.checkout.sessions.retrieve(o.stripe_session_id);
+ const pid=typeof s.payment_intent==="string"?s.payment_intent:s.payment_intent?.id;
+ if(!pid||s.livemode!==false||s.currency!=="aud"||s.payment_status!=="paid"||s.amount_total!==Math.round(Number(o.total)*100))throw createError({statusCode:409,statusMessage:"Payment mismatch"});
+ const p=await stripe.paymentIntents.retrieve(pid,{expand:["latest_charge"]});
+ const c=p.latest_charge;
+ if(p.livemode!==false||p.status!=="succeeded"||p.currency!=="aud"||p.amount_received!==s.amount_total||!c||typeof c==="string"||c.livemode!==false||!c.paid||!c.captured)throw createError({statusCode:409,statusMessage:"Payment unavailable"});
+ const refunds=await stripe.refunds.list({payment_intent:pid,limit:100}).autoPagingToArray({limit:1000});
+ if(refunds.length>=1000)throw createError({statusCode:409,statusMessage:"Refund history requires manual review"});
+ const reserved=refunds.filter(r=>r.status!=="failed"&&r.status!=="canceled").reduce((n,r)=>n+r.amount,0);
+ const {data:posted,error:pe}=await db.from("accounting_stripe_refunds").select("stripe_refund_id").eq("order_id",id);
+ if(pe)throw createError({statusCode:503,statusMessage:"Accounting history unavailable"});
+ return {order_id:id,invoice_number:i.invoice_number,paid_cents:p.amount_received,available_cents:Math.max(0,Math.min(p.amount_received,Math.round(Math.min(Number(i.total),Number(i.paid_amount))*100))-Math.max(reserved,c.amount_refunded)),refunds:refunds.map(r=>({id:r.id,amount_cents:r.amount,status:r.status,created:r.created,posted:posted?.some(x=>x.stripe_refund_id===r.id)}))};
+});
