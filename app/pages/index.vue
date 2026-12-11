@@ -27,6 +27,8 @@
                 <img
                   :src="ad.image"
                   :alt="ad.title"
+                  :fetchpriority="index === 0 ? 'high' : 'low'"
+                  decoding="async"
                   class="block h-full w-full object-cover"
                   draggable="false"
                 />
