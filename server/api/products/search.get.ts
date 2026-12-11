@@ -111,22 +111,21 @@ export default defineEventHandler(async (event) => {
   if (query.length < 2) return [];
 
   const supabase = getAdminSupabase();
-  const { data, error } = await supabase
+  const [{ data, error }, { data: categoryRows }] = await Promise.all([
+    supabase
     .from("products")
     .select(PRODUCT_SELECT)
     .eq("active", true)
     .order("featured", { ascending: false })
     .order("name", { ascending: true })
-    .limit(1000);
+    .limit(1000),
+    supabase.from("categories").select("id,name,parent_id").eq("active", true),
+  ]);
 
   if (error) {
     throwInternalError(event, "PRODUCT SEARCH ERROR", error, "Unable to search products.");
   }
 
-  const { data: categoryRows } = await supabase
-    .from("categories")
-    .select("id,name,parent_id")
-    .eq("active", true);
   const categoriesById = new Map((categoryRows || []).map((row: any) => [Number(row.id), row]));
 
   return (data || [])
