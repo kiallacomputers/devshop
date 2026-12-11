@@ -1,3 +1,4 @@
+import { getAdminSupabase } from "~~/server/utils/adminAuth";
 
 type EmailRecipient = {
   address: string;
@@ -29,8 +30,12 @@ const escapeHtml = (value: unknown) =>
 export { escapeHtml };
 
 export async function sendDomainEmail(options: SendDomainEmailOptions): Promise<{sent:boolean;senderEmail:string}> {
-  // Fail closed until the durable sandbox outbox is available.
-  // Never send, log or persist message bodies, reset tokens or attachments here.
-  void options;
-  throw new Error("DevKC external email delivery is disabled pending sandbox outbox configuration.");
+  const config=useRuntimeConfig();
+  if(String(config.public.supabaseUrl || process.env.SUPABASE_URL || "").replace(/\/+$/,"")!=="https://jwnpjwgjmufxipttjqdp.supabase.co") throw new Error("DevKC outbox isolation check failed.");
+  const subject=String(options.subject||"").toLowerCase();
+  const category=/password|reset|mfa|verification|security|authenticat/.test(subject)?"authentication":/invoice/.test(subject)?"invoice":/dispatch|shipping|shipped/.test(subject)?"shipping":/order/.test(subject)?"order":"other";
+  const db=getAdminSupabase();
+  const {error}=await db.from("devkc_email_outbox").insert({category,recipient_count:(Array.isArray(options.to)?options.to:[options.to]).filter(r=>r?.address).length,attachment_count:options.attachments?.length||0});
+  if(error) throw new Error("DevKC email interception failed.");
+  return {sent:true,senderEmail:"sandbox@example.invalid"};
 }

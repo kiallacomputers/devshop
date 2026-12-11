@@ -18,6 +18,14 @@
       </section>
     </template>
     <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 class="text-lg font-bold">Intercepted email activity</h2>
+      <p class="text-sm text-slate-600">Latest 100 events within seven days. No external delivery or message content retained.</p>
+      <button class="my-3 rounded-lg bg-slate-900 px-4 py-2 text-white" :disabled="outboxBusy" @click="loadOutbox">Refresh outbox</button>
+      <p v-if="outboxError" role="alert">{{ outboxError }}</p>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr><th>Time</th><th>Category</th><th>Recipients</th><th>Attachments</th></tr></thead><tbody><tr v-for="row in outbox" :key="row.id" class="border-t"><td class="py-2">{{ new Date(row.created_at).toLocaleString() }}</td><td>{{ row.category }}</td><td>{{ row.recipient_count }}</td><td>{{ row.attachment_count }}</td></tr></tbody></table></div>
+      <p v-if="!outbox.length && !outboxError">No intercepted messages found.</p>
+    </section>
+    <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5">
       <h2 class="text-lg font-bold">Email simulation</h2>
       <p class="mt-2 text-sm text-slate-600">Preview fictional messages locally. No email is sent, no customer data is loaded, and no message is stored.</p>
       <label class="mt-4 block text-sm font-bold">Message scenario
@@ -36,7 +44,7 @@
         <p class="mt-3 whitespace-pre-wrap text-sm">{{ preview.body }}</p>
       </div>
     </section>
-    <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-lg font-bold">Planned testing tools</h2><p class="mt-2 text-sm text-slate-600">Test data generation, email outbox, transaction reset, automated tests and release management are not enabled yet.</p></section>
+    <section class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-lg font-bold">Planned testing tools</h2><p class="mt-2 text-sm text-slate-600">Test data generation, transaction reset, automated tests and release management are not enabled yet.</p></section>
   </main>
 </template>
 <script setup lang="ts">
@@ -63,5 +71,14 @@ function previewEmail(){
   };
   preview.value=samples[scenario.value]||null;
 }
-onMounted(load);
+const outbox=ref<any[]>([]);
+const outboxBusy=ref(false);
+const outboxError=ref("");
+async function loadOutbox(){
+ outboxBusy.value=true;outboxError.value="";
+ try{outbox.value=(await adminFetch("/api/admin/sandbox/outbox")).rows;}
+ catch{outboxError.value="Unable to load outbox.";}
+ finally{outboxBusy.value=false;}
+}
+onMounted(()=>{load();loadOutbox();});
 </script>
