@@ -93,7 +93,7 @@
           class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
         >
           <ProductCard
-            v-for="product in sortedProducts"
+            v-for="product in visibleProducts"
             :key="product.id"
             :product="product"
           />
@@ -103,6 +103,12 @@
           <h2 class="font-black text-[#0b1f3a]">No products in this category yet</h2>
           <p class="mt-2 text-sm">Try another category or search the full catalogue.</p>
           <NuxtLink to="/search" class="kc-btn-secondary mt-5">Search products</NuxtLink>
+        </div>
+
+        <div v-if="products?.length > pageSize" class="mt-6 flex flex-wrap items-center justify-center gap-4" aria-label="Product pages">
+          <button type="button" class="kc-btn-secondary" :disabled="page === 1" @click="page--">Previous</button>
+          <span class="text-sm text-slate-600">Page {{ page }} of {{ pageCount }}</span>
+          <button type="button" class="kc-btn-secondary" :disabled="page >= pageCount" @click="page++">Next</button>
         </div>
 
         <article v-if="category?.seo_content" class="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -229,7 +235,7 @@ const { data: products } = await useAsyncData(
 
     const { data, error } = await supabase
       .from("products")
-      .select(`id,name,slug,product_code,has_variants,blurb,price,oldPrice,stock,leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,leader_stock_updated_at,active,featured,refurbished,images,category_id,categories(name),product_variants(id,product_id,name,product_code,price,old_price,stock,active,images)`)
+      .select(`id,name,slug,product_code,has_variants,blurb,price,oldPrice,stock,leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,active,featured,refurbished,images,category_id,categories(name),product_variants(id,price,old_price,stock,active)`)
       .in("category_id", [...categoryIds])
       .eq("active", true)
       .order("price");
@@ -248,6 +254,11 @@ const { data: products } = await useAsyncData(
 );
 
 const sortBy = ref("price-asc");
+const pageSize = 24;
+const page = ref(1);
+const pageCount = computed(() => Math.max(1, Math.ceil((products.value?.length || 0) / pageSize)));
+watch([slug, sortBy], () => { page.value = 1; });
+watch(pageCount, (count) => { page.value = Math.min(page.value, count); });
 const sortedProducts = computed(() => {
   const rows = [...(products.value || [])];
   if (sortBy.value === "price-desc") return rows.sort((a, b) => Number(b.customer_price ?? b.price ?? 0) - Number(a.customer_price ?? a.price ?? 0));
@@ -255,6 +266,8 @@ const sortedProducts = computed(() => {
   if (sortBy.value === "name-desc") return rows.sort((a, b) => String(b.name || "").localeCompare(String(a.name || "")));
   return rows.sort((a, b) => Number(a.customer_price ?? a.price ?? 0) - Number(b.customer_price ?? b.price ?? 0));
 });
+
+const visibleProducts = computed(() => sortedProducts.value.slice((page.value - 1) * pageSize, page.value * pageSize));
 
 watch(
   products,
