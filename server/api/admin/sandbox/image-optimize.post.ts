@@ -10,6 +10,10 @@ export default defineEventHandler(async event=>{
  const {data:audit,error:auditError}=await db.rpc("devkc_image_audit");
  const row=audit?.largest?.find((r:any)=>r.name===name);
  if(auditError || !row || !["image/jpeg","image/png"].includes(row.mime) || Number(row.bytes)>10485760) throw createError({statusCode:400,statusMessage:"Image is not eligible for preview"});
+ const url="https://jwnpjwgjmufxipttjqdp.supabase.co/storage/v1/object/public/products/"+name;
+ const checks=await Promise.all([db.from("products").select("id",{count:"exact",head:true}).contains("images",JSON.stringify([url])),db.from("product_variants").select("id",{count:"exact",head:true}).contains("images",[url]),db.from("ads").select("id",{count:"exact",head:true}).eq("image_url",url)]);
+ if(checks.some(r=>r.error))throw createError({statusCode:500,statusMessage:"Unable to verify image references"});
+ if(!checks.some(r=>Number(r.count)>0))return {name,skipped:true,reason:"No matching catalogue references"};
  const {data,error}=await db.storage.from("products").download(name);
  if(error||!data||data.size>10485760) throw createError({statusCode:400,statusMessage:"Unable to read eligible image"});
  const bytes=Buffer.from(await data.arrayBuffer());
