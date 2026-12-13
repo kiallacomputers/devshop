@@ -1,5 +1,4 @@
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
-import sharp from "sharp";
 
 const firstImage = (images: unknown) => {
   if (!Array.isArray(images)) return "";
@@ -66,6 +65,7 @@ export async function manualQuoteProductImageMap(items: any[]) {
         }
 
         // Convert JPEG, PNG, WebP, etc. to JPEG.
+        const { default: sharp } = await import("sharp");
         const jpeg = await sharp(bytes)
           .jpeg({
             quality: 85,
