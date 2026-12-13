@@ -1,5 +1,5 @@
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
-import Stripe from "stripe";
+import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getSiteOrigin } from "~~/server/utils/siteUrl";
@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: "Stripe is not configured" });
   }
 
+  const { default: Stripe } = await import("stripe");
   const stripe = new Stripe(stripeSecretKey);
   const user: any = await requireRequestUser(event);
   const userId = String(user.id || "");
@@ -128,7 +129,7 @@ export default defineEventHandler(async (event) => {
     getStandardPricingLevel(),
   ]);
 
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  const lineItems: StripeTypes.Checkout.SessionCreateParams.LineItem[] = [];
 
   const variantIds = requestedItems.map((item: any) => item.variantId).filter((id: any) => Number.isInteger(id));
   const { data: variants, error: variantError } = variantIds.length
@@ -306,7 +307,7 @@ export default defineEventHandler(async (event) => {
 
   // Snapshot the chosen address into Stripe metadata so the paid order retains
   // the exact delivery destination even if the customer later edits My Account.
-  let session: Stripe.Checkout.Session;
+  let session: StripeTypes.Checkout.Session;
 
   try {
     session = await stripe.checkout.sessions.create({
