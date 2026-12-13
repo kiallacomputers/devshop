@@ -1,3 +1,4 @@
+import { optimizeUploadedImage } from "~~/server/utils/optimizeUploadedImage";
 import { getAdminSupabase, requireAdmin } from "~~/server/utils/adminAuth";
 import { extensionForImageMime, imageBytesMatchMime } from "~~/server/utils/imageUpload";
 import { auditRejectedUpload, filenameLooksDangerous } from "~~/server/utils/fileUploadSecurity";
@@ -31,11 +32,12 @@ export default defineEventHandler(async (event) => {
     await auditRejectedUpload(event, "image_signature_mismatch", file.filename);
     throw createError({ statusCode: 415, statusMessage: "The uploaded file does not match its image type" });
   }
-  const ext = extensionForImageMime(mimeType);
+  const optimized = await optimizeUploadedImage(file.data,mimeType,1920,1080).catch(()=>{throw createError({statusCode:415,statusMessage:"Unable to decode image"});});
+  const ext = extensionForImageMime(optimized.mime);
   const storagePath = `ads/${Date.now()}-${crypto.randomUUID()}.${ext}`;
   const supabase = getAdminSupabase();
-  const { error } = await supabase.storage.from("products").upload(storagePath, file.data, {
-    contentType: mimeType, cacheControl: "3600", upsert: false,
+  const { error } = await supabase.storage.from("products").upload(storagePath, optimized.bytes, {
+    contentType: optimized.mime, cacheControl: "31536000", upsert: false,
   });
   if (error) {
     console.error("ADMIN AD IMAGE UPLOAD ERROR:", error);

@@ -17,5 +17,6 @@ export default defineEventHandler(async event=>{
  const metadata=await source.metadata();
  if((metadata.pages||1)!==1 || !["jpeg","png"].includes(metadata.format||"")) throw createError({statusCode:400,statusMessage:"Unsupported image"});
  const candidate=await source.rotate().resize({width:1600,height:1600,fit:"inside",withoutEnlargement:true}).webp({quality:88}).toBuffer({resolveWithObject:true});
- return {name,originalBytes:bytes.length,compressedBytes:candidate.data.length,savingsPercent:Math.round((1-candidate.data.length/bytes.length)*1000)/10,width:candidate.info.width,height:candidate.info.height,beneficial:candidate.data.length<bytes.length};
+ const thumbnail=await sharp(candidate.data).resize({width:640,height:640,fit:"inside",withoutEnlargement:true}).webp({quality:88}).toBuffer();
+ return {comparison:"data:image/webp;base64,"+thumbnail.toString("base64"),name,originalBytes:bytes.length,compressedBytes:candidate.data.length,savingsPercent:Math.round((1-candidate.data.length/bytes.length)*1000)/10,width:candidate.info.width,height:candidate.info.height,beneficial:candidate.data.length<bytes.length};
 });
