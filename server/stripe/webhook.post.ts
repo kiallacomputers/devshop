@@ -1,5 +1,5 @@
 import { reconcileStripeRefund } from "~~/server/utils/stripeRefundAccounting";
-import Stripe from "stripe";
+import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { sendOrderEmails } from "~~/server/utils/orderEmail";
 import { throwInternalError } from "~~/server/utils/internalError";
@@ -36,6 +36,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const { default: Stripe } = await import("stripe");
   const stripe = new Stripe(stripeSecretKey);
 
   // ========================================
@@ -59,7 +60,7 @@ export default defineEventHandler(async (event) => {
   // VERIFY EVENT
   // ========================================
 
-  let stripeEvent: Stripe.Event;
+  let stripeEvent: StripeTypes.Event;
 
   try {
     stripeEvent = stripe.webhooks.constructEvent(
@@ -88,7 +89,7 @@ export default defineEventHandler(async (event) => {
   console.log("EVENT TYPE:", stripeEvent.type);
 
   if (stripeEvent.type === "refund.created" || stripeEvent.type === "refund.updated" || stripeEvent.type === "charge.refund.updated") {
-    return await reconcileStripeRefund(stripe, (stripeEvent.data.object as Stripe.Refund).id);
+    return await reconcileStripeRefund(stripe, (stripeEvent.data.object as StripeTypes.Refund).id);
   }
 
 
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
   // ========================================
 
   const session =
-    stripeEvent.data.object as Stripe.Checkout.Session;
+    stripeEvent.data.object as StripeTypes.Checkout.Session;
 
   console.log("SESSION ID:", session.id);
   console.log("PAYMENT STATUS:", session.payment_status);
