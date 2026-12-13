@@ -251,7 +251,7 @@
           <!-- Product description: shared renderer used by storefront + admin preview -->
           <ProductDescriptionRenderer :description="product.description" />
 
-          <ProductReviews v-if="product?.id" :product-id="product.id" />
+          <LazyProductReviews v-if="product?.id" :product-id="product.id" hydrate-on-visible />
 
           <section
             v-if="relatedProducts.length"
