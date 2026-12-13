@@ -8,7 +8,8 @@ export default defineEventHandler(async event=>{
  if(body?.confirm!==true || !/^[a-zA-Z0-9_./-]+$/.test(name)) throw createError({statusCode:400,statusMessage:"Explicit confirmation and supported path required"});
  const db=getAdminSupabase();
  const {data:audit,error:auditError}=await db.rpc("devkc_image_audit");
- const row=audit?.largest?.find((r:any)=>r.name===name);
+ let row=audit?.largest?.find((r:any)=>r.name===name);
+ if(!row){const eligible=await db.rpc("devkc_bulk_image_candidates");if(!eligible.error)row=eligible.data?.find((r:any)=>r.name===name);}
  if(auditError || !row || !["image/jpeg","image/png"].includes(row.mime) || Number(row.bytes)>10485760) throw createError({statusCode:400,statusMessage:"Image is not eligible for preview"});
  const url="https://jwnpjwgjmufxipttjqdp.supabase.co/storage/v1/object/public/products/"+name;
  const checks=await db.rpc("devkc_image_reference_count",{p_url:url});

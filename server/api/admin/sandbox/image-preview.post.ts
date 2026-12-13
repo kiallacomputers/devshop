@@ -7,7 +7,8 @@ export default defineEventHandler(async event=>{
  if(typeof name!=="string" || !name || name.length>1024 || name.split("/").some(s=>!s||s==="."||s==="..") || /[\\\x00-\x1f]/.test(name)) throw createError({statusCode:400,statusMessage:"Invalid storage path"});
  const db=getAdminSupabase();
  const {data:audit,error:auditError}=await db.rpc("devkc_image_audit");
- const row=audit?.largest?.find((r:any)=>r.name===name);
+ let row=audit?.largest?.find((r:any)=>r.name===name);
+ if(!row){const eligible=await db.rpc("devkc_bulk_image_candidates");if(!eligible.error)row=eligible.data?.find((r:any)=>r.name===name);}
  if(auditError || !row || !["image/jpeg","image/png"].includes(row.mime) || Number(row.bytes)>10485760) throw createError({statusCode:400,statusMessage:"Image is not eligible for preview"});
  const {data,error}=await db.storage.from("products").download(name);
  if(error||!data||data.size>10485760) throw createError({statusCode:400,statusMessage:"Unable to read eligible image"});
