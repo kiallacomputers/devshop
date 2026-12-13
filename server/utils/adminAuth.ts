@@ -7,6 +7,9 @@ import { FULL_ADMIN_PERMISSIONS, normaliseAdminPermissions, requestAdminPermissi
 
 export type AdminRole = "superadmin" | "admin";
 
+// Reuse only the service client, never request identity or authorization results.
+let serviceClient: ReturnType<typeof createClient> | undefined;
+let serviceClientKey: string | undefined;
 export const getAdminSupabase = () => {
   const config = useRuntimeConfig();
 
@@ -38,16 +41,20 @@ export const getAdminSupabase = () => {
     });
   }
 
-  return createClient(
+  if (serviceClient && serviceClientKey === supabaseSecretKey) return serviceClient;
+  serviceClient = createClient(
     supabaseUrl,
     supabaseSecretKey,
     {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
+        detectSessionInUrl: false,
       },
     },
   );
+  serviceClientKey = supabaseSecretKey;
+  return serviceClient;
 };
 
 const resolveAdminUser = async (
