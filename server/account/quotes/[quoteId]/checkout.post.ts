@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getSiteOrigin } from "~~/server/utils/siteUrl";
@@ -86,6 +86,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const expectedAmountCents = Math.round((total + processingFee) * 100);
+  const { default: Stripe } = await import("stripe");
   const stripe = new Stripe(stripeSecretKey);
   const siteOrigin = getSiteOrigin(event);
 
