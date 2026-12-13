@@ -161,6 +161,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const referenced = collectImageReferences([...(products || []), ...(!variantError ? (variants || []) : [])]);
+  // Protect both sides of active replacements and all advertisement references.
+  for (const table of ["devkc_image_replacements","ads"] as const) {
+    for(let offset=0;;offset+=500){
+      const query=table==="ads"?supabase.from("ads").select("id,image_url").order("id"):supabase.from("devkc_image_replacements").select("id,original_path,optimized_path").is("rolled_back_at",null).order("id");
+      const {data,error}=await query.range(offset,offset+499);
+      if(error)throw createError({statusCode:500,statusMessage:"Unable to verify protected image references"});
+      for(const row of (data||[]) as any[]){
+        for(const value of [row.image_url,row.original_path,row.optimized_path]){
+          const p=decodeStoragePath(value);if(p)referenced.add(p);
+        }
+      }
+      if((data||[]).length<500)break;
+    }
+  }
   const nowUsed = paths.filter((path) => referenced.has(path));
 
   if (nowUsed.length) {
