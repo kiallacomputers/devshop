@@ -9,7 +9,8 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "backup:shop": "powershell -ExecutionPolicy Bypass -File ./scripts/backup-kialla.ps1",
-    "backup:verify": "powershell -ExecutionPolicy Bypass -File ./scripts/verify-backup.ps1"
+    "backup:verify": "powershell -ExecutionPolicy Bypass -File ./scripts/verify-backup.ps1",
+    "analyze": "nuxt analyze"
   },
   "dependencies": {
     "@nuxtjs/supabase": "^2.0.9",
