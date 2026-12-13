@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import type Stripe from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 
 export async function reconcileStripeRefund(stripe: Stripe, refundId: string) {
