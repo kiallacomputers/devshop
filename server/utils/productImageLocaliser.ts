@@ -98,7 +98,19 @@ export const isSupabaseProductImage = (value: string) =>
 
 export const localiseProductImage = async (remoteUrl: string, productCode = "product") => {
   if (isSupabaseProductImage(remoteUrl)) return { url: remoteUrl, copied: false };
-  const { bytes, mime } = await fetchImage(remoteUrl);
+  let { bytes, mime } = await fetchImage(remoteUrl);
+  // Optimise newly imported static photographs only; retain the original on failure.
+  if (mime === "image/jpeg" || mime === "image/png") {
+    try {
+      const { default: sharp } = await import("sharp");
+      const source = sharp(bytes, { limitInputPixels: 40000000 });
+      const metadata = await source.metadata();
+      if ((metadata.pages || 1) === 1) {
+        const candidate = await source.rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
+        if (candidate.length < bytes.length) { bytes = candidate; mime = "image/webp"; }
+      }
+    } catch { /* Preserve the validated original if conversion fails. */ }
+  }
   const ext = mime === "image/avif" ? "avif" : extensionForImageMime(mime);
   const safeCode = String(productCode || "product").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "product";
   const path = `imported/${safeCode}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
