@@ -3,7 +3,7 @@
     <Header v-if="!isAdminPreview" />
     <div class="flex-1"><slot /></div>
     <Footer v-if="!isAdminPreview" />
-    <ChatWidget v-if="!isAdminPreview" />
+    <LazyChatWidget v-if="!isAdminPreview" hydrate-on-idle />
   </div>
 </template>
 
