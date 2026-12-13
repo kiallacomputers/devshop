@@ -1,0 +1,28 @@
+import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
+export default defineEventHandler(async event=>{
+ await requireSuperAdmin(event);
+ setHeader(event,"Cache-Control","no-store");
+ const body=await readBody(event);
+ const name=body?.name;
+ if(typeof name!=="string" || !name || name.length>1024 || name.split("/").some(s=>!s||s==="."||s==="..") || /[\\\x00-\x1f]/.test(name)) throw createError({statusCode:400,statusMessage:"Invalid storage path"});
+ if(body?.confirm!==true || !/^[a-zA-Z0-9_./-]+$/.test(name)) throw createError({statusCode:400,statusMessage:"Explicit confirmation and supported path required"});
+ const db=getAdminSupabase();
+ const {data:audit,error:auditError}=await db.rpc("devkc_image_audit");
+ const row=audit?.largest?.find((r:any)=>r.name===name);
+ if(auditError || !row || !["image/jpeg","image/png"].includes(row.mime) || Number(row.bytes)>10485760) throw createError({statusCode:400,statusMessage:"Image is not eligible for preview"});
+ const {data,error}=await db.storage.from("products").download(name);
+ if(error||!data||data.size>10485760) throw createError({statusCode:400,statusMessage:"Unable to read eligible image"});
+ const bytes=Buffer.from(await data.arrayBuffer());
+ const {default:sharp}=await import("sharp");
+ const source=sharp(bytes,{limitInputPixels:40000000});
+ const metadata=await source.metadata();
+ if((metadata.pages||1)!==1 || !["jpeg","png"].includes(metadata.format||"")) throw createError({statusCode:400,statusMessage:"Unsupported image"});
+ const candidate=await source.rotate().resize({width:1600,height:1600,fit:"inside",withoutEnlargement:true}).webp({quality:88}).toBuffer({resolveWithObject:true});
+ if(candidate.data.length>=bytes.length) throw createError({statusCode:409,statusMessage:"Compression does not reduce file size"});
+ const optimized="optimized/"+crypto.randomUUID()+".webp";
+ const upload=await db.storage.from("products").upload(optimized,candidate.data,{contentType:"image/webp",cacheControl:"31536000",upsert:false});
+ if(upload.error) throw createError({statusCode:500,statusMessage:"Optimised upload failed"});
+ const result=await db.rpc("devkc_apply_image_replacement",{p_original:name,p_optimized:optimized,p_original_bytes:bytes.length,p_optimized_bytes:candidate.data.length});
+ if(result.error) throw createError({statusCode:409,statusMessage:"Reference replacement not confirmed; original retained. Uploaded candidate retained for safe reconciliation."});
+ return {name,optimized,references:result.data,originalBytes:bytes.length,compressedBytes:candidate.data.length};
+});
