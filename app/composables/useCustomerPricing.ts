@@ -22,11 +22,17 @@ export const useCustomerPricing = () => {
     const headers: Record<string, string> = {};
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-    const result = await $fetch<PricingQuoteResponse>("/api/pricing/quote", {
-      method: "POST",
-      headers,
-      body: { items },
-    });
+    const unique = [...new Map(items.map(item => [`${item.productId}:${item.variantId ?? ""}`, item])).values()];
+    const result: PricingQuoteResponse = { pricingLevel: { key: "standard", name: "Standard" }, products: {}, variants: {} };
+    // Keep each request within the server limit, including variant parent IDs.
+    for (let offset = 0; offset < unique.length; offset += 250) {
+      const batch = await $fetch<PricingQuoteResponse>("/api/pricing/quote", {
+        method: "POST", headers, body: { items: unique.slice(offset, offset + 250) },
+      });
+      result.pricingLevel = batch.pricingLevel;
+      Object.assign(result.products, batch.products);
+      Object.assign(result.variants, batch.variants);
+    }
 
     pricingLevelName.value = result?.pricingLevel?.name || "Standard";
     return result;
