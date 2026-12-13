@@ -1,4 +1,3 @@
-import Stripe from "stripe";
 import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
 export default defineEventHandler(async event=>{
  await requireSuperAdmin(event);setHeader(event,"Cache-Control","no-store");
@@ -11,6 +10,7 @@ export default defineEventHandler(async event=>{
  if(error||!o||o.status!=="paid"||!o.stripe_session_id?.startsWith("cs_test_"))throw createError({statusCode:404,statusMessage:"Eligible order not found"});
  const {data:i,error:ie}=await db.from("accounting_invoices").select("invoice_number,total,paid_amount,status").eq("order_id",id).single();
  if(ie||!i||i.status!=="paid")throw createError({statusCode:409,statusMessage:"Paid invoice unavailable"});
+ const { default: Stripe } = await import("stripe");
  const stripe=new Stripe(key);
  const s=await stripe.checkout.sessions.retrieve(o.stripe_session_id);
  const pid=typeof s.payment_intent==="string"?s.payment_intent:s.payment_intent?.id;
