@@ -1,4 +1,3 @@
-import Stripe from "stripe";
 import { getAdminSupabase, requireSuperAdmin } from "~~/server/utils/adminAuth";
 import { reconcileStripeRefund } from "~~/server/utils/stripeRefundAccounting";
 
@@ -17,6 +16,7 @@ export default defineEventHandler(async event => {
  if(error||!order||order.status!=="paid"||!order.stripe_session_id?.startsWith("cs_test_")) throw createError({statusCode:409,statusMessage:"Eligible sandbox paid order not found"});
  const {data:invoice,error:invoiceError}=await db.from("accounting_invoices").select("id,total,paid_amount,status").eq("order_id",id).single();
  if(invoiceError||!invoice||invoice.status!=="paid"||cents>Math.round(Math.min(Number(invoice.total),Number(invoice.paid_amount))*100)) throw createError({statusCode:409,statusMessage:"Paid invoice unavailable or amount exceeds payment"});
+ const { default: Stripe } = await import("stripe");
  const stripe=new Stripe(key);
  const session=await stripe.checkout.sessions.retrieve(order.stripe_session_id);
  const intentId=typeof session.payment_intent==="string"?session.payment_intent:session.payment_intent?.id;
