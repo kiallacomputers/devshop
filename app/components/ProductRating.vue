@@ -2,5 +2,15 @@
 <script setup lang="ts">
 const props=defineProps<{productId:number|string,slug?:string,showEmpty?:boolean}>();
 const summary=ref({average:0,count:0}); const link=computed(()=>props.slug?`/product/${props.slug}`:""); const stars=computed(()=>{const n=Math.round(summary.value.average);return "★".repeat(n)+"☆".repeat(5-n)});
-onMounted(async()=>{try{const r:any=await $fetch(`/api/reviews/${props.productId}`);summary.value={average:Number(r.average||0),count:Number(r.count||0)}}catch{}});
+const { loadRating } = useProductRatings();
+watch(() => props.productId, async (id, _, onCleanup) => {
+  if (!import.meta.client) return;
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
+  summary.value = { average: 0, count: 0 };
+  try {
+    const result = await loadRating(id);
+    if (!cancelled) summary.value = result;
+  } catch {}
+}, { immediate: true });
 </script>
