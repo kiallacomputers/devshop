@@ -94,7 +94,7 @@
                     class="h-16 w-16 sm:h-20 sm:w-20 shrink-0 snap-start overflow-hidden rounded-xl border-2 bg-white transition"
                     :class="index === currentImageIndex ? 'border-sky-500 ring-2 ring-sky-100' : 'border-slate-200 hover:border-slate-400'"
                   >
-                    <img :src="image" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1.5" />
+                    <img loading="lazy" decoding="async" :src="image" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1.5" />
                   </button>
                 </div>
               </div>
@@ -462,7 +462,7 @@
           :class="index === currentImageIndex ? 'border-sky-400 ring-2 ring-sky-300/50' : 'border-white/40 hover:border-white'"
           @click="goToLightboxImage(index)"
         >
-          <img :src="image" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1" />
+          <img loading="lazy" decoding="async" :src="image" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1" />
         </button>
       </div>
     </div>
