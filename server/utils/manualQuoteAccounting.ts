@@ -34,7 +34,14 @@ export async function postManualQuoteToAccounting(quoteId: string) {
   if (quoteError || !quote) throw quoteError || new Error("Manual quote not found.");
 
   const payment=await resolvePaymentOptions(quote.payment_option||"default");
-  const due=new Date();due.setUTCDate(due.getUTCDate()+payment.terms);
+  const terms = payment.terms;
+  if (!Number.isInteger(terms) || terms < 0 || terms > 365) throw new Error("Invalid payment terms.");
+  const invoiceDate = quote.issue_date ? String(quote.issue_date).slice(0, 10)
+    : new Intl.DateTimeFormat("sv-SE", { timeZone: "Australia/Melbourne" }).format(new Date());
+  const due = new Date(invoiceDate + "T00:00:00Z");
+  due.setUTCDate(due.getUTCDate() + terms);
+  const dueDate = due.toISOString().slice(0, 10);
+
   const customer: any = Array.isArray(quote.sales_customers) ? quote.sales_customers[0] : quote.sales_customers;
   const items = Array.isArray(quote.manual_quote_items) ? quote.manual_quote_items : [];
   if (!items.length) throw new Error("The quote has no line items.");
@@ -72,7 +79,7 @@ export async function postManualQuoteToAccounting(quoteId: string) {
   ]);
 
   const journal = await createPostedJournal({
-    journal_date: String(quote.issue_date || new Date().toISOString()).slice(0, 10),
+    journal_date: invoiceDate,
     reference: quote.quote_number || reference,
     description: `Manual quote ${quote.quote_number || quoteId}`,
     source_type: "manual_quote",
@@ -91,10 +98,10 @@ export async function postManualQuoteToAccounting(quoteId: string) {
       customer_user_id: customer?.auth_user_id || null,
       customer_name: customer?.company_name ? `${customer.full_name} - ${customer.company_name}` : customer?.full_name || "Manual quote customer",
       customer_email: customer?.email || null,
-      invoice_date: String(quote.issue_date || new Date().toISOString()).slice(0, 10),
+      invoice_date: invoiceDate,
+      due_date: dueDate,
       status: "issued",
       payment_option: payment.option,
-      due_date: due.toISOString().slice(0,10),
       subtotal,
       gst_amount: gst,
       total,
