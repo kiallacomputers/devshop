@@ -317,10 +317,16 @@ const onlineBusy=ref(false),onlineUrl=ref(""),onlineMessage=ref("");
 watch(()=>selectedInvoice.value?.id,()=>{onlineUrl.value="";onlineMessage.value=""});
 async function emailInvoice(){
   const invoice=selectedInvoice.value
-  if(!invoice || onlineBusy.value || !window.confirm("Email test invoice to "+invoice.customer_email+"?")) return
+  if (!invoice?.customer_email || onlineBusy.value) return
+  const { id, customer_email: recipient } = invoice
   onlineBusy.value=true
-  onlineMessage.value=""
   try {
+    const confirmed = await dialog.confirm(
+      `Send test invoice ${invoice.invoice_number} as a PDF with a secure online link to ${recipient}?`,
+      { title: "Email invoice PDF", confirmText: "Send email", cancelText: "Cancel" }
+    )
+    if (!confirmed || selectedInvoice.value?.id !== id || selectedInvoice.value?.customer_email !== recipient) return
+    onlineMessage.value=""
     const result:any=await adminFetch("/api/admin/accounting/invoices/"+invoice.id+"/email",{method:"POST"})
     if(selectedInvoice.value?.id===invoice.id){
       onlineUrl.value=result.url
