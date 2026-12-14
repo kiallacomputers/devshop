@@ -85,6 +85,33 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Live Stripe events are not accepted in sandbox." });
   }
 
+  if (stripeEvent.type.startsWith("checkout.session.")) {
+    const checkout = stripeEvent.data.object as StripeTypes.Checkout.Session;
+    const meta = checkout.metadata;
+    if (meta?.checkout_kind === "devkc_invoice") {
+      const db = getAdminSupabase();
+      if (stripeEvent.type === "checkout.session.expired") {
+        const { error } = await db.from("invoice_checkout_attempts").update({active:false})
+          .eq("id",meta.attempt_id).eq("session_id",checkout.id).eq("active",true);
+        if (error) throw createError({statusCode:503});
+        return {received:true};
+      }
+      if (!["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(stripeEvent.type)
+          || checkout.payment_status !== "paid") return {received:true,ignored:true};
+      const intent = typeof checkout.payment_intent === "string" ? checkout.payment_intent : checkout.payment_intent?.id;
+      if (!intent || !meta.attempt_id || !meta.invoice_id || checkout.livemode !== false ||
+          checkout.mode !== "payment" || checkout.currency !== "aud" || !checkout.amount_total)
+        throw createError({statusCode:400,statusMessage:"Invalid invoice payment"});
+      const {data,error} = await db.rpc("post_invoice_receipt",{
+        p_invoice:meta.invoice_id,p_cents:checkout.amount_total,
+        p_date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Australia/Sydney"}).format(new Date(stripeEvent.created*1000)),
+        p_method:"Stripe",p_reference:intent,p_attempt:meta.attempt_id,p_session:checkout.id,p_event:stripeEvent.id
+      });
+      if (error) throw createError({statusCode:503,statusMessage:"Invoice reconciliation pending"});
+      return {received:true,duplicate:!!data?.duplicate};
+    }
+  }
+
   console.log("EVENT ID:", stripeEvent.id);
   console.log("EVENT TYPE:", stripeEvent.type);
 

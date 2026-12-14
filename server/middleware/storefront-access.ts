@@ -31,6 +31,14 @@ export default defineEventHandler(async (event) => {
 
   setResponseHeader(event, "Cache-Control", "private, no-store");
 
+  const invoiceToken = "[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}";
+  if ((isPageRequest && new RegExp("^(?:/invoice/"+invoiceToken+"|/api/public/invoice/"+invoiceToken+"(?:/pdf)?)$", "i").test(path)) ||
+      (method === "POST" && new RegExp("^/api/public/invoice/"+invoiceToken+"/checkout$", "i").test(path))) {
+    setResponseHeader(event,"Referrer-Policy","no-referrer");
+    setResponseHeader(event,"X-Robots-Tag","noindex, nofollow");
+    return;
+  }
+
   const user = await getRequestUser(event);
   const userId = user?.id || user?.sub;
   if (!userId) {
