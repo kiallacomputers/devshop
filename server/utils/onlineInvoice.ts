@@ -26,7 +26,7 @@ const {data:i,error}=await s.from("accounting_invoices").select("invoice_number,
 
 if(error||!i)throw createError({statusCode:404,statusMessage:"Invoice not found"});
 
-const {data:p,error:pe}=await s.from("accounting_payment_settings").select("eft_enabled,bank_name,account_name,bsb,account_number").eq("id",1).single();
+const {data:p,error:pe}=await s.from("accounting_payment_settings").select("stripe_enabled,eft_enabled,bank_name,account_name,bsb,account_number").eq("id",1).single();
 
 if(pe||!p)throw createError({statusCode:503,statusMessage:"Payment settings unavailable"});
 
@@ -37,5 +37,7 @@ if(i.status==="issued"&&Number(i.total)>Number(i.paid_amount)&&p.eft_enabled)det
 const pdf=buildInvoicePdf({id:i.invoice_number,customer_name:i.customer_name,paid_at:i.invoice_date,total:Number(i.total),items:i.accounting_invoice_lines.map(l=>({product_name:l.description,quantity:Number(l.quantity),price:Number(l.unit_price),line_total:Number(l.line_total)})),accounting:{number:i.invoice_number,due:i.due_date||"Not specified",subtotal:Number(i.subtotal),gst:Number(i.gst_amount),paid:Number(i.paid_amount),details,url:"https://devkc.kiallacomputers.com.au/invoice/"+token}});
 
 
-return {pdf,number:i.invoice_number,email:i.customer_email,filename:String(i.invoice_number).replace(/[^a-zA-Z0-9_-]/g,"_")+".pdf"}
+return {pdf,customer:i.customer_name,issued:i.invoice_date,due:i.due_date,
+  total:Number(i.total),paid:Number(i.paid_amount),gst:Number(i.gst_amount),
+  settled:i.status==="paid",stripe:!!p.stripe_enabled,number:i.invoice_number,email:i.customer_email,filename:String(i.invoice_number).replace(/[^a-zA-Z0-9_-]/g,"_")+".pdf"}
 }

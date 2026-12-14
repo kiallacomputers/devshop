@@ -39,17 +39,26 @@ function run(path,names){
  if(names)Object.assign(ctx,result)
  return result
 }
-run('utils/invoicePdf','buildInvoicePdf')
+run('utils/invoicePdf','buildInvoicePdf,COMPANY_LOGO_JPEG_BASE64')
 run('utils/domainEmail','escapeHtml,sendDomainEmail')
 run('utils/invoiceGraph','sendApprovedInvoice')
 run('utils/onlineInvoice','invoiceDocument,ensureInvoiceLink')
+run('utils/invoiceEmail','renderInvoiceEmail')
 const email=run('api/admin/accounting/invoices/[id]/email.post')
 assert.equal((await email()).delivery,false)
-assert.equal(summary.attachment_count,1)
+assert.equal(summary.attachment_count,2)
 env.DEVKC_INVOICE_GRAPH='approved-only'
 await email()
 assert(mail.body.content.includes('/invoice/'+token))
 assert.equal(Buffer.from(mail.attachments[0].contentBytes,'base64').subarray(0,5).toString(),'%PDF-')
+assert.equal(mail.attachments[1].isInline,true)
+assert(mail.body.content.includes('$7.50 AUD'))
+const sample={customer:'A & B',issued:'2026-12-14',due:'2026-12-28',paid:0,total:10,gst:0.91,stripe:true,number:'QA'}
+const unpaid=ctx.renderInvoiceEmail(sample,'https://example.invalid')
+assert(unpaid.includes('A &amp; B') && unpaid.includes('28 Dec 2026') && unpaid.includes('$10.00 AUD') && unpaid.includes('View invoice and test payment'))
+const paid=ctx.renderInvoiceEmail({...sample,paid:10,settled:true},'https://example.invalid')
+assert(paid.includes('Paid in full') && !paid.includes('View invoice and test payment'))
+assert(!ctx.renderInvoiceEmail({...sample,stripe:false},'https://example.invalid').includes('test card'))
 const guard=run('middleware/storefront-access')
 assert.equal(await guard({method:'GET',pathname:'/invoice/'+token}),undefined)
 assert.equal(await guard({method:'GET',pathname:'/invoice/bad'}),401)
