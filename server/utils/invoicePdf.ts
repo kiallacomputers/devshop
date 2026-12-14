@@ -1,4 +1,5 @@
 type InvoiceItem = {
+  line_total?: number;
   product_name: string;
   quantity: number;
   price: number;
@@ -15,6 +16,7 @@ type InvoiceAddress = {
 };
 
 export type InvoiceData = {
+  accounting?: {number:string; due:string; subtotal:number; gst:number; paid:number; details:string[]; url:string};
   id: string | number;
   customer_name?: string | null;
   customer_email?: string | null;
@@ -47,6 +49,7 @@ const safePdfText = (value: unknown) =>
     .replace(/\)/g, "\\)");
 
 const invoiceNumber = (order: InvoiceData) => {
+  if(order.accounting) return order.accounting.number;
   const date = order.paid_at ? new Date(order.paid_at) : new Date();
   const year = Number.isNaN(date.getTime())
     ? new Date().getFullYear()
@@ -121,7 +124,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   setFont("F1", 10);
   text(left + 78, y - 37, "Computer Sales, Service & ICT Solutions");
   setFont("F2", 10);
-  text(425, y - 4, "SALES INVOICE");
+  text(425, y - 4, order.accounting ? "TAX INVOICE" : "SALES INVOICE");
   y -= 78;
   line(left, y, right, y);
   y -= 24;
@@ -135,13 +138,13 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
     : paidDate.toLocaleDateString("en-AU");
   text(360, y, `Date: ${dateText}`);
   y -= 18;
-  text(left, y, `Order: #${order.id}`);
+  text(left, y, order.accounting ? `Due: ${order.accounting.due}` : `Order: #${order.id}`);
   y -= 28;
 
   const isPickup = String(order.shipping_service_code || "").toUpperCase() === "STORE_PICKUP";
 
   setFont("F2", 11);
-  text(left, y, isPickup ? "PICKUP FROM" : "DELIVER TO");
+  text(left, y, order.accounting ? "BILL TO" : isPickup ? "PICKUP FROM" : "DELIVER TO");
   y -= 18;
   setFont("F1", 10);
 
@@ -161,6 +164,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
     y -= lineHeight;
   }
 
+  if(!order.accounting){
   y -= 10;
   setFont("F2", 11);
   text(left, y, isPickup ? "PICKUP" : "DELIVERY");
@@ -171,6 +175,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
     text(390, y, money(order.shipping_cost));
   }
   y -= 28;
+  }
 
   ensure(60);
   setFont("F2", 10);
@@ -186,7 +191,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   for (const item of order.items) {
     const qty = Number(item.quantity || 0);
     const unit = Number(item.price || 0);
-    const subtotal = qty * unit;
+    const subtotal = item.line_total ?? qty * unit;
     const nameLines = wrap(String(item.product_name || "Product"), 52);
     const rowHeight = Math.max(18, nameLines.length * 12 + 4);
     const previousPage = pageIndex;
@@ -222,6 +227,12 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   const gstIncluded = orderTotal / 11;
 
   setFont("F1", 10);
+  if(order.accounting){
+    const a=order.accounting;
+    for(const [label,value] of [["Subtotal",a.subtotal],["GST",a.gst],["Total",orderTotal],["Paid",a.paid],["Outstanding",Math.max(0,orderTotal-a.paid)]] as [string,number][]){text(390,y,label);text(485,y,money(value));y-=18;}
+    y-=12;
+    for(const detail of [...a.details,a.url]){ensure(24);setFont("F1",9);text(left,y,detail);y-=16;}
+  }else{
   text(400, y, "Subtotal");
   text(485, y, money(merchandiseSubtotal));
   y -= 18;
@@ -239,6 +250,8 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   text(400, y, "TOTAL");
   text(485, y, money(orderTotal));
   y -= 32;
+  }
+  ensure(40);
   setFont("F1", 9);
   text(left, y, "Thank you for purchasing from Kialla Computers.");
   y -= 14;
