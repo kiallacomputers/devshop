@@ -200,7 +200,7 @@
                   <div><dt>Invoice Date</dt><dd>{{ date(selectedInvoice.invoice_date) }}</dd></div>
                   <div v-if="selectedInvoice.due_date"><dt>Due Date</dt><dd>{{ date(selectedInvoice.due_date) }}</dd></div>
                   <div v-if="selectedInvoice.order_id"><dt>Source Order</dt><dd>#{{ selectedInvoice.order_id }}</dd></div>
-                  <div v-if="selectedInvoice.payment_option"><dt>Payment options</dt><dd>{{selectedInvoice.payment_option==='both'?'Stripe or EFT':selectedInvoice.payment_option==='eft'?'EFT bank transfer':'Stripe card payment'}}</dd></div><div><dt>Subtotal</dt><dd>{{ money(selectedInvoice.subtotal) }}</dd></div>
+                  <div><dt>Subtotal</dt><dd>{{ money(selectedInvoice.subtotal) }}</dd></div>
                   <div><dt>GST</dt><dd>{{ money(selectedInvoice.gst_amount) }}</dd></div>
                 </dl>
               </section>
