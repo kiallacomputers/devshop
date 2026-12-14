@@ -239,7 +239,7 @@
           </div>
 
           <footer class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3 sm:px-6">
-            <div class="text-sm text-slate-500">Outstanding: <strong class="text-slate-950">{{ money(balance(selectedInvoice)) }}</strong></div>
+            <div class="text-sm text-slate-500">Outstanding: <strong class="text-slate-950">{{ money(balance(selectedInvoice)) }}</strong></div><div v-if="['issued','paid'].includes(selectedInvoice.status)" class="flex flex-wrap items-center gap-2"><button type="button" class="primary" :disabled="onlineBusy" @click="generateOnlineLink">{{onlineBusy?'Preparing…':'Generate Online Invoice Link'}}</button><template v-if="onlineUrl"><a :href="onlineUrl" target="_blank" rel="noopener noreferrer" class="table-link">View Online Invoice</a><button type="button" class="table-link" @click="copyOnlineLink">Copy Invoice Link</button><input :value="onlineUrl" readonly class="input w-full" aria-label="Online invoice link"></template><span role="status" class="text-sm">{{onlineMessage}}</span></div>
             <div class="flex gap-2">
               <button v-if="balance(selectedInvoice) > 0" type="button" class="primary" @click="openPayment">Record Payment</button>
               <button type="button" class="secondary" @click="closeInvoice">Close</button>
@@ -313,6 +313,10 @@ const showUnposted = ref(false)
 const postingOrder = ref<any>(null)
 
 const selectedInvoice = ref<any>(null)
+const onlineBusy=ref(false),onlineUrl=ref(""),onlineMessage=ref("");
+watch(()=>selectedInvoice.value?.id,()=>{onlineUrl.value="";onlineMessage.value=""});
+async function generateOnlineLink(){const id=selectedInvoice.value?.id;if(!id||onlineBusy.value)return;onlineBusy.value=true;onlineMessage.value="";try{const result:any=await adminFetch("/api/admin/accounting/invoices/"+id+"/online-link",{method:"POST"});if(selectedInvoice.value?.id===id)onlineUrl.value=result.url}catch(e:any){onlineMessage.value=e?.data?.statusMessage||"Unable to generate link"}finally{onlineBusy.value=false}}
+async function copyOnlineLink(){try{await navigator.clipboard.writeText(onlineUrl.value);onlineMessage.value="Link copied"}catch{onlineMessage.value="Select and copy the link manually"}}
 const payments = ref<any[]>([])
 const historyLoading = ref(false)
 const paymentOpen = ref(false)
