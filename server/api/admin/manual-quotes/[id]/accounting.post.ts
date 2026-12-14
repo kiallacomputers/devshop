@@ -3,8 +3,8 @@ import { postManualQuoteToAccounting } from "~~/server/utils/manualQuoteAccounti
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
-  const id = Number(getRouterParam(event, "id"));
-  if (!Number.isInteger(id) || id <= 0) throw createError({ statusCode: 400, statusMessage: "Invalid quote." });
+  const id = String(getRouterParam(event, "id") || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: "Invalid quote." });
   try {
     return await postManualQuoteToAccounting(id);
   } catch (error: any) {

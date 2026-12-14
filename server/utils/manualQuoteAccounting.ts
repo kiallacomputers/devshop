@@ -13,7 +13,7 @@ async function systemAccount(key: string) {
   return data;
 }
 
-export async function postManualQuoteToAccounting(quoteId: number) {
+export async function postManualQuoteToAccounting(quoteId: string) {
   const s = getAdminSupabase();
   const reference = `manual-quote:${quoteId}`;
 
@@ -89,7 +89,7 @@ export async function postManualQuoteToAccounting(quoteId: number) {
       customer_name: customer?.company_name ? `${customer.full_name} - ${customer.company_name}` : customer?.full_name || "Manual quote customer",
       customer_email: customer?.email || null,
       invoice_date: String(quote.issue_date || new Date().toISOString()).slice(0, 10),
-      status: "unpaid",
+      status: "issued",
       subtotal,
       gst_amount: gst,
       total,
