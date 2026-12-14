@@ -25,6 +25,7 @@ export type QuotePdfData = {
   quoted_total?: number | null;
   created_at?: string | null;
   expires_at?: string | null;
+  payment_details?: string[];
   items: QuotePdfItem[];
 };
 
@@ -188,7 +189,7 @@ export function createQuotePdf(q: QuotePdfData) {
     const unit = Number(item.quoted_price ?? item.requested_price ?? 0);
     const discountPercent = Math.max(0, Number(item.discount_percent || 0));
     const originalUnit = discountPercent > 0 && discountPercent < 100 ? unit / (1 - discountPercent / 100) : unit;
-    const qty = Math.max(1, Number(item.quantity || 1));
+    const qty = Math.max(0.01, Number(item.quantity || 1));
     let label = item.product_name || "Product";
     if (item.variant_name) label += ` - ${item.variant_name}`;
     const image = productImages.find((img) => img.index === itemIndex);
@@ -240,7 +241,7 @@ export function createQuotePdf(q: QuotePdfData) {
 
   ensure(125);
   const calculated = (q.items || []).reduce(
-    (sum, item) => sum + Number(item.quoted_price ?? item.requested_price ?? 0) * Math.max(1, Number(item.quantity || 1)),
+    (sum, item) => sum + Number(item.quoted_price ?? item.requested_price ?? 0) * Math.max(0.01, Number(item.quantity || 1)),
     0,
   );
   const total = Number(q.quoted_total ?? calculated);
@@ -250,7 +251,7 @@ export function createQuotePdf(q: QuotePdfData) {
     const pct = Math.max(0, Number(item.discount_percent || 0));
     const discountedUnit = Number(item.quoted_price ?? item.requested_price ?? 0);
     if (!(pct > 0 && pct < 100)) return sum;
-    return sum + ((discountedUnit / (1 - pct / 100)) - discountedUnit) * Math.max(1, Number(item.quantity || 1));
+    return sum + ((discountedUnit / (1 - pct / 100)) - discountedUnit) * Math.max(0.01, Number(item.quantity || 1));
   }, 0);
   const quoteDiscountItem = (q.items || []).find((item) => item.product_name === "Quote Discount");
   const quoteDiscount = quoteDiscountItem ? Math.abs(Number(quoteDiscountItem.quoted_price ?? 0)) : 0;
@@ -293,7 +294,18 @@ export function createQuotePdf(q: QuotePdfData) {
     y -= 8;
   }
 
-  ensure(90);
+  if (q.payment_details?.length) {
+    const paymentLines = q.payment_details.flatMap(detail => wrap(detail, 92));
+    ensure(30 + paymentLines.length * 12);
+    setFont("F2", 10);
+    text(left, y, "PAYMENT OPTIONS");
+    y -= 17;
+    setFont("F1", 9);
+    for (const detail of paymentLines) { text(left, y, detail); y -= 12; }
+    y -= 12;
+  }
+
+  ensure(125);
   setFont("F2", 9);
   text(left, y, "TERMS & CONDITIONS");
   y -= 16;
@@ -302,7 +314,7 @@ export function createQuotePdf(q: QuotePdfData) {
     "All prices are in Australian dollars (AUD) and include GST unless otherwise stated.",
     `This quotation is valid for 7 days from the issue date shown above. Valid until ${fmtDate(q.expires_at) || "7 days after issue"}.`,
     "Pricing and supply are subject to product availability at the time the quote is accepted.",
-    "Acceptance and payment of this quotation confirms approval to supply the quoted goods or services.",
+    "Acceptance of this quotation confirms approval to supply the quoted goods or services.",
   ];
   for (const term of terms) {
     for (const l of wrap(term, 98)) {
