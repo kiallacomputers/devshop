@@ -12,6 +12,7 @@
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
+        <button type="button" class="primary" :disabled="creating" @click="startInvoice">+ Create Invoice</button>
         <NuxtLink to="/admin/accounting/payment-settings" class="secondary">Payment Settings</NuxtLink>
         <NuxtLink to="/admin/accounting/receivables" class="secondary">Accounts Receivable</NuxtLink>
         <button type="button" class="secondary" :disabled="loading" @click="load">
@@ -19,6 +20,40 @@
         </button>
       </div>
     </div>
+
+    <form v-if="creating" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" @submit.prevent="issueInvoice">
+      <fieldset :disabled="issuing" class="min-w-0 space-y-4 text-sm font-semibold text-slate-700">
+        <legend class="text-xl font-black text-slate-950">Create invoice</legend>
+        <p class="text-slate-500">For services and non-stock items. Prices include GST. Payment terms come from Payment Settings.</p>
+        <div class="grid gap-3 md:grid-cols-3">
+          <label>Use saved details
+            <select class="input" v-model="customerIndex" @change="fillCustomer">
+              <option :value="-1">Enter details manually</option>
+              <option v-for="(c,index) in customers" :key="c.id" :value="index">{{ c.company_name || c.full_name }} · {{ c.email }}</option>
+            </select>
+          </label>
+          <label>Customer or business<input class="input" v-model.trim="billName" required maxlength="160"></label>
+          <label>Email<input class="input" type="email" v-model.trim="billEmail" required maxlength="254"></label>
+        </div>
+        <div v-for="(line,index) in billLines" :key="line.key" class="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-[1fr_6rem_9rem_8rem_auto]">
+          <label class="col-span-2 md:col-span-1">Description<input class="input" v-model.trim="line.description" required maxlength="250" placeholder="e.g. Laptop diagnostics"></label>
+          <label>Qty<input class="input" type="number" required min="1" max="9999" step="1" v-model.number="line.qty"></label>
+          <label>Unit price ($)<input class="input" type="number" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" v-model="line.price"></label>
+          <strong class="py-3 md:text-right">{{ money(lineCents(line)/100) }}</strong>
+          <button type="button" class="py-3 text-red-700 disabled:opacity-40" :disabled="billLines.length===1" @click="billLines.splice(index,1)">Remove</button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button class="secondary" type="button" :disabled="billLines.length>=50" @click="billLines.push(blankLine())">+ Add item</button>
+          <div class="text-right">Includes {{ money(billGST/100) }} GST <strong class="ml-3 text-xl text-slate-950">Total {{ money(billTotal/100) }}</strong></div>
+        </div>
+        <p v-if="billError" role="alert" class="text-red-700">{{ billError }}</p>
+        <div class="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+          <span class="mr-auto text-slate-500">Issue now and review before sending.</span>
+          <button type="button" class="secondary" @click="creating=false">Cancel</button>
+          <button type="submit" class="primary">{{ issuing ? 'Issuing…' : 'Issue Invoice' }}</button>
+        </div>
+      </fieldset>
+    </form>
 
     <div
       v-if="msg"
@@ -321,6 +356,56 @@ const postingOrder = ref<any>(null)
 const selectedInvoice = ref<any>(null)
 const onlineBusy=ref(false),sendingInvoice=ref(false),onlineMessage=ref("");
 watch(()=>selectedInvoice.value?.id,()=>{onlineMessage.value=""});
+const creating = ref(false), issuing = ref(false), billError = ref('')
+const customers = ref<any[]>([]), customerIndex = ref(-1)
+const billName = ref(''), billEmail = ref('')
+let issueKey = ''
+const blankLine = () => ({key:crypto.randomUUID(),description:'',qty:1,price:'' as string | number})
+const billLines = ref<ReturnType<typeof blankLine>[]>([])
+const lineCents = (l:ReturnType<typeof blankLine>) => Math.round(Number(l.price)*100)*Number(l.qty)
+const billTotal = computed(()=>billLines.value.reduce((n,l)=>n+lineCents(l),0))
+const billGST = computed(()=>billLines.value.reduce((n,l)=>n+Math.round(lineCents(l)/11),0))
+
+function fillCustomer(){
+  const c=customers.value[customerIndex.value]
+  billName.value=c?.company_name || c?.full_name || ''
+  billEmail.value=c?.email || ''
+}
+async function startInvoice(){
+  if(creating.value) return
+  issueKey=crypto.randomUUID()
+  customerIndex.value=-1
+  fillCustomer()
+  billLines.value=[blankLine()]
+  billError.value=''
+  creating.value=true
+  try { customers.value=await adminFetch('/api/admin/customers') as any[] }
+  catch { billError.value='Saved customers unavailable. Enter details manually.' }
+}
+async function issueInvoice(){
+  if(issuing.value || !creating.value) return
+  billError.value=''
+  if(!billName.value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billEmail.value) ||
+     billLines.value.some(l=>!l.description.trim()) || billTotal.value>999999999){
+    billError.value='Check the customer, email, item descriptions and total (maximum $9,999,999.99).'
+    return
+  }
+  issuing.value=true
+  const body={key:issueKey,name:billName.value,email:billEmail.value,
+    lines:billLines.value.map(l=>({description:l.description.trim(),qty:Number(l.qty),cents:Math.round(Number(l.price)*100)}))}
+  try {
+    if(!await dialog.confirm(`Issue ${money(billTotal.value/100)} to ${body.name}? This posts the sale to accounting. No email will be sent.`,
+      {title:'Issue invoice',confirmText:'Issue Invoice'})) return
+    const invoice:any=await adminFetch('/api/admin/accounting/invoices',{method:'POST',body})
+    creating.value=false
+    clearFilters()
+    invoices.value=[invoice,...invoices.value.filter(i=>i.id!==invoice.id)]
+    await openInvoice(invoice)
+  } catch(e:any){
+    billError.value=e?.data?.statusMessage || 'Check the register before retrying. The request may have completed.'
+  } finally { issuing.value=false }
+}
+
 async function emailInvoice(){
   const invoice=selectedInvoice.value
   if (!invoice?.customer_email?.trim() || onlineBusy.value) return
