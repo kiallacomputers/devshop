@@ -1,0 +1,1 @@
+alter table public.manual_quotes add column if not exists payment_option text not null default 'default' check(payment_option in ('default','stripe','eft','both')); alter table public.accounting_invoices add column if not exists payment_option text check(payment_option in ('stripe','eft','both'));
