@@ -358,6 +358,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
+
 const dialog = useAppDialog()
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
 const { adminFetch } = useAdminFetch()
@@ -534,12 +536,7 @@ const form = reactive({
 })
 
 const money = (v: any) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Number(v || 0))
-const date = (v: any) => {
-  if (!v) return '—'
-  const raw = String(v)
-  const d = raw.includes('T') ? new Date(raw) : new Date(`${raw.slice(0, 10)}T00:00:00`)
-  return new Intl.DateTimeFormat('en-AU', { day: '2-digit', month: 'short', year: 'numeric' }).format(d)
-}
+const date = formatSalesDate
 const balance = (i: any) => Math.max(0, Math.round((Number(i.total || 0) - Number(i.paid_amount || 0)) * 100) / 100)
 const customerName = (i: any) => i.customer_name || i.customer_email || 'Unknown Customer'
 

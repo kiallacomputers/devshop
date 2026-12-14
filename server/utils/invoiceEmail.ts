@@ -1,11 +1,10 @@
+import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
 import { escapeHtml } from "~~/server/utils/domainEmail"
 import type { invoiceDocument } from "~~/server/utils/onlineInvoice"
 
 export function renderInvoiceEmail(doc:Awaited<ReturnType<typeof invoiceDocument>>,url:string){
   const money=(n:number)=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(n)
-  const date=(d:string)=>new Date(d.slice(0,10)+"T00:00:00Z").toLocaleDateString("en-AU",{
-    day:"numeric",month:"short",year:"numeric",timeZone:"UTC"
-  })
+  const date = formatSalesDate
   const balance=Math.max(0,Math.round((doc.total-doc.paid)*100)/100)
   const paid=doc.settled||balance===0
   const name=String(doc.customer||"").trim()

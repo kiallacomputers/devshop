@@ -1,3 +1,4 @@
+import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
 type InvoiceItem = {
   line_total?: number;
   product_name: string;
@@ -132,13 +133,10 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   setFont("F2", 11);
   text(left, y, `Invoice: ${invoiceNumber(order)}`);
   setFont("F1", 10);
-  const paidDate = order.paid_at ? new Date(order.paid_at) : new Date();
-  const dateText = Number.isNaN(paidDate.getTime())
-    ? new Date().toLocaleDateString("en-AU")
-    : paidDate.toLocaleDateString("en-AU");
+  const dateText = formatSalesDate(order.paid_at, formatSalesDate(new Date()));
   text(360, y, `Date: ${dateText}`);
   y -= 18;
-  text(left, y, order.accounting ? `Due: ${order.accounting.due}` : `Order: #${order.id}`);
+  text(left, y, order.accounting ? `Due: ${formatSalesDate(order.accounting.due, "Not specified")}` : `Order: #${order.id}`);
   y -= 28;
 
   const isPickup = String(order.shipping_service_code || "").toUpperCase() === "STORE_PICKUP";

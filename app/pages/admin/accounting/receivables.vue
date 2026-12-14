@@ -257,6 +257,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
+
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
 const { adminFetch, isSuperAdmin } = useAdminFetch()
 
@@ -276,7 +278,7 @@ const paymentError = ref('')
 const payment = reactive({ amount: 0, payment_date: new Date().toISOString().slice(0,10), payment_method: 'Bank Transfer', reference: '', notes: '' })
 
 const money=(v:any)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(v||0))
-const date=(v:any)=>v?new Intl.DateTimeFormat('en-AU',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(`${String(v).slice(0,10)}T00:00:00`)):'—'
+const date = formatSalesDate
 const balance=(i:any)=>Math.max(0,Math.round((Number(i.total||0)-Number(i.paid_amount||0))*100)/100)
 const customerDisplay=(i:any)=>i.customer_name||i.customer_email||'Unknown Customer'
 const dueDate=(i:any)=>i.due_date||i.invoice_date

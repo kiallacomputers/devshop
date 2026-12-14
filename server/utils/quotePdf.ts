@@ -1,3 +1,4 @@
+import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
 import {
   COMPANY_LOGO_HEIGHT,
   COMPANY_LOGO_JPEG_BASE64,
@@ -42,17 +43,7 @@ const safePdfText = (value: unknown) =>
     .replace(/\(/g, "\\(")
     .replace(/\)/g, "\\)");
 
-const fmtDate = (value?: string | null) => {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-AU", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Australia/Melbourne",
-  }).format(d);
-};
+const fmtDate = (value?: string | null) => formatSalesDate(value, "");
 
 const wrap = (value: unknown, maxChars: number) => {
   const words = String(value ?? "").split(/\s+/).filter(Boolean);
