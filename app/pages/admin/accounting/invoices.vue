@@ -24,7 +24,7 @@
     <form v-if="creating" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" @submit.prevent="issueInvoice">
       <fieldset :disabled="issuing" class="min-w-0 space-y-4 text-sm font-semibold text-slate-700">
         <legend class="text-xl font-black text-slate-950">Create invoice</legend>
-        <p class="text-slate-500">Choose a product or enter a service. Direct invoices do not change stock. Prices include GST. Payment terms come from Payment Settings.</p>
+        <p class="text-slate-500">Type a name or SKU to find a product, or enter a service description. Direct invoices do not change stock. Prices include GST. Payment terms come from Payment Settings.</p>
         <div class="grid gap-3 md:grid-cols-3">
           <label>Use saved details
             <select class="input" v-model="customerIndex" @change="fillCustomer">
@@ -36,26 +36,28 @@
           <label>Email<input class="input" type="email" v-model.trim="billEmail" required maxlength="254"></label>
         </div>
         <div v-for="(line,index) in billLines" :key="line.key" class="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-[1fr_6rem_9rem_8rem_auto]">
-          <div class="col-span-full flex flex-wrap items-center gap-3">
-            <button type="button" class="secondary" :aria-expanded="picker===line.key" @click="togglePicker(line.key)">
-              {{ picker===line.key ? 'Close search' : line.product ? 'Change product' : 'Select product' }}
-            </button>
-            <template v-if="line.product">
-              <span class="text-blue-800">{{ line.product.product_code || line.product.name }} · Local stock {{ line.product.stock ?? 0 }}</span>
-              <button type="button" class="table-link" @click="chooseProduct(line,null)">Clear product</button>
-            </template>
-          </div>
-          <div v-if="picker===line.key" class="col-span-full min-w-0 rounded-xl border bg-white p-3">
-            <input type="search" aria-label="Search online products" placeholder="Search by product name or code" class="input" maxlength="80" v-model="productQuery" @input="searchProducts" @keydown.enter.prevent @keydown.esc.prevent="picker=''">
-            <p v-if="productNotice" role="status" class="mt-2 text-slate-500">{{ productNotice }}</p>
-            <div class="max-h-60 overflow-y-auto divide-y">
-              <button type="button" v-for="p in matches" :key="p.id" class="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-blue-50 focus:bg-blue-50" @click="chooseProduct(line,p)">
-                <span class="min-w-0 break-words">{{ p.name }}<span class="block text-xs font-normal text-slate-500">{{ p.product_code }} · Local stock {{ p.stock ?? 0 }}</span></span>
-                <strong class="shrink-0 text-blue-700">{{ money(p.price) }}</strong>
-              </button>
+          <div class="relative col-span-2 min-w-0 md:col-span-1">
+            <label :for="'desc-'+line.key">Description</label>
+            <input :id="'desc-'+line.key" class="input" :value="line.description" required maxlength="250"
+              placeholder="Search products or enter a description" autocomplete="off"
+              role="combobox" aria-autocomplete="list" :aria-expanded="picker===line.key && matches.length>0"
+              :aria-controls="picker===line.key ? 'results-'+line.key : undefined"
+              :aria-activedescendant="picker===line.key && activeMatch>=0 ? 'match-'+line.key+'-'+activeMatch : undefined"
+              @input="describeLine(line,$event)" @focus="searchProducts(line)" @blur="closeMatches(line.key)"
+              @keydown="navigateMatches(line,$event)">
+            <div v-if="picker===line.key" class="absolute inset-x-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl" @mousedown.prevent>
+              <p v-if="productNotice" role="status" class="p-3 text-slate-500">{{ productNotice }}</p>
+              <div role="listbox" aria-label="Online products" :id="'results-'+line.key">
+                <div v-for="(p,n) in matches" :key="p.id" role="option" :aria-selected="activeMatch===n"
+                  :id="'match-'+line.key+'-'+n" @click="chooseProduct(line,p)"
+                  class="flex cursor-pointer items-center justify-between gap-2 border-b border-slate-100 p-3 hover:bg-blue-50"
+                  :class="{'bg-blue-100':activeMatch===n}">
+                  <span class="min-w-0 break-words">{{ p.name }}<span class="block text-xs font-normal text-slate-500">{{ p.product_code }} · Local stock {{ p.stock ?? 0 }}</span></span>
+                  <strong class="shrink-0 text-blue-700">{{ money(p.price) }}</strong>
+                </div>
+              </div>
             </div>
           </div>
-          <label class="col-span-2 md:col-span-1">Description<input class="input" v-model.trim="line.description" required maxlength="250" placeholder="e.g. Laptop diagnostics"></label>
           <label>Qty<input class="input" type="number" required min="1" max="9999" step="1" v-model.number="line.qty"></label>
           <label>Unit price ($)<input class="input" type="number" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" v-model="line.price"></label>
           <strong class="py-3 md:text-right">{{ money(lineCents(line)/100) }}</strong>
@@ -380,36 +382,76 @@ const customers = ref<any[]>([]), customerIndex = ref(-1)
 const billName = ref(''), billEmail = ref('')
 let issueKey = ''
 type InvoiceProduct = {id:number;name:string;product_code:string|null;price:number|string;stock:number|null}
-const picker = ref(''), productQuery = ref(''), productNotice = ref('')
+const picker = ref(''), activeMatch = ref(-1), productNotice = ref('')
 const matches = ref<InvoiceProduct[]>([])
 let lookupVersion=0
 let lookupTimer:ReturnType<typeof setTimeout>|undefined
-function searchProducts(){
+type InvoiceLine = ReturnType<typeof blankLine>
+function closeMatches(key:string){
+  if(picker.value!==key) return
+  clearTimeout(lookupTimer)
+  ++lookupVersion
+  picker.value=''
+  activeMatch.value=-1
+  matches.value=[]
+}
+function describeLine(line:InvoiceLine,event:Event){
+  const input=event.target as HTMLInputElement
+  line.description=input.value
+  if(line.product){
+    line.product=null
+    line.price=''
+  }
+  searchProducts(line)
+}
+function searchProducts(line:InvoiceLine){
+  const query=line.description.trim()
+  closeMatches(picker.value)
+  if(line.product || query.length<2) return
+  picker.value=line.key
   clearTimeout(lookupTimer)
   const version=++lookupVersion
   matches.value=[]
   productNotice.value='Searching…'
   lookupTimer=setTimeout(async()=>{
     try {
-      const rows=await adminFetch('/api/admin/accounting/invoice-products?q='+encodeURIComponent(productQuery.value.trim())) as InvoiceProduct[]
+      const rows=await adminFetch('/api/admin/accounting/invoice-products?q='+encodeURIComponent(query)) as InvoiceProduct[]
       if(version!==lookupVersion) return
       matches.value=rows
-      productNotice.value=rows.length ? '' : 'No matching products. Try another name or code.'
+      productNotice.value=''
+      if(!rows.length) closeMatches(line.key)
     } catch {
       if(version===lookupVersion) productNotice.value='Catalogue unavailable. Try again.'
     }
   },200)
 }
-function togglePicker(key:string){
-  picker.value=picker.value===key?'':key
-  productQuery.value=''
-  if(picker.value) searchProducts()
+function navigateMatches(line:InvoiceLine,event:KeyboardEvent){
+  if(event.isComposing) return
+  if(event.key==='Enter') event.preventDefault()
+  if(picker.value!==line.key) return
+  if(event.key==='Escape'){
+    event.preventDefault()
+    closeMatches(line.key)
+    return
+  }
+  const count=matches.value.length
+  if(!count) return
+  if(event.key==='Enter'){
+    const product=matches.value[activeMatch.value]
+    if(product) chooseProduct(line,product)
+    else closeMatches(line.key)
+  } else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault()
+    const idx=activeMatch.value
+    activeMatch.value=event.key==='ArrowDown'?(idx+1)%count:(idx<=0?count-1:idx-1)
+    document.getElementById('match-'+line.key+'-'+activeMatch.value)?.scrollIntoView({block:'nearest'})
+  }
 }
-function chooseProduct(line:ReturnType<typeof blankLine>,product:InvoiceProduct|null){
+function chooseProduct(line:InvoiceLine,product:InvoiceProduct){
   line.product=product
-  line.description=product?.name.slice(0,250) || ''
-  line.price=product ? Number(product.price) : ''
-  picker.value=''
+  line.description=product.name.slice(0,250)
+  line.price=Number(product.price)
+  closeMatches(line.key)
 }
 const blankLine = () => ({key:crypto.randomUUID(),product:null as InvoiceProduct|null,description:'',qty:1,price:'' as string | number})
 const billLines = ref<ReturnType<typeof blankLine>[]>([])
