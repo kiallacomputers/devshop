@@ -24,7 +24,7 @@
     <form v-if="creating" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" @submit.prevent="issueInvoice">
       <fieldset :disabled="issuing" class="min-w-0 space-y-4 text-sm font-semibold text-slate-700">
         <legend class="text-xl font-black text-slate-950">Create invoice</legend>
-        <p class="text-slate-500">For services and non-stock items. Prices include GST. Payment terms come from Payment Settings.</p>
+        <p class="text-slate-500">Choose a product or enter a service. Direct invoices do not change stock. Prices include GST. Payment terms come from Payment Settings.</p>
         <div class="grid gap-3 md:grid-cols-3">
           <label>Use saved details
             <select class="input" v-model="customerIndex" @change="fillCustomer">
@@ -36,6 +36,25 @@
           <label>Email<input class="input" type="email" v-model.trim="billEmail" required maxlength="254"></label>
         </div>
         <div v-for="(line,index) in billLines" :key="line.key" class="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-[1fr_6rem_9rem_8rem_auto]">
+          <div class="col-span-full flex flex-wrap items-center gap-3">
+            <button type="button" class="secondary" :aria-expanded="picker===line.key" @click="togglePicker(line.key)">
+              {{ picker===line.key ? 'Close search' : line.product ? 'Change product' : 'Select product' }}
+            </button>
+            <template v-if="line.product">
+              <span class="text-blue-800">{{ line.product.product_code || line.product.name }} · Local stock {{ line.product.stock ?? 0 }}</span>
+              <button type="button" class="table-link" @click="chooseProduct(line,null)">Clear product</button>
+            </template>
+          </div>
+          <div v-if="picker===line.key" class="col-span-full min-w-0 rounded-xl border bg-white p-3">
+            <input type="search" aria-label="Search online products" placeholder="Search by product name or code" class="input" maxlength="80" v-model="productQuery" @input="searchProducts" @keydown.enter.prevent @keydown.esc.prevent="picker=''">
+            <p v-if="productNotice" role="status" class="mt-2 text-slate-500">{{ productNotice }}</p>
+            <div class="max-h-60 overflow-y-auto divide-y">
+              <button type="button" v-for="p in matches" :key="p.id" class="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-blue-50 focus:bg-blue-50" @click="chooseProduct(line,p)">
+                <span class="min-w-0 break-words">{{ p.name }}<span class="block text-xs font-normal text-slate-500">{{ p.product_code }} · Local stock {{ p.stock ?? 0 }}</span></span>
+                <strong class="shrink-0 text-blue-700">{{ money(p.price) }}</strong>
+              </button>
+            </div>
+          </div>
           <label class="col-span-2 md:col-span-1">Description<input class="input" v-model.trim="line.description" required maxlength="250" placeholder="e.g. Laptop diagnostics"></label>
           <label>Qty<input class="input" type="number" required min="1" max="9999" step="1" v-model.number="line.qty"></label>
           <label>Unit price ($)<input class="input" type="number" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" v-model="line.price"></label>
@@ -360,7 +379,39 @@ const creating = ref(false), issuing = ref(false), billError = ref('')
 const customers = ref<any[]>([]), customerIndex = ref(-1)
 const billName = ref(''), billEmail = ref('')
 let issueKey = ''
-const blankLine = () => ({key:crypto.randomUUID(),description:'',qty:1,price:'' as string | number})
+type InvoiceProduct = {id:number;name:string;product_code:string|null;price:number|string;stock:number|null}
+const picker = ref(''), productQuery = ref(''), productNotice = ref('')
+const matches = ref<InvoiceProduct[]>([])
+let lookupVersion=0
+let lookupTimer:ReturnType<typeof setTimeout>|undefined
+function searchProducts(){
+  clearTimeout(lookupTimer)
+  const version=++lookupVersion
+  matches.value=[]
+  productNotice.value='Searching…'
+  lookupTimer=setTimeout(async()=>{
+    try {
+      const rows=await adminFetch('/api/admin/accounting/invoice-products?q='+encodeURIComponent(productQuery.value.trim())) as InvoiceProduct[]
+      if(version!==lookupVersion) return
+      matches.value=rows
+      productNotice.value=rows.length ? '' : 'No matching products. Try another name or code.'
+    } catch {
+      if(version===lookupVersion) productNotice.value='Catalogue unavailable. Try again.'
+    }
+  },200)
+}
+function togglePicker(key:string){
+  picker.value=picker.value===key?'':key
+  productQuery.value=''
+  if(picker.value) searchProducts()
+}
+function chooseProduct(line:ReturnType<typeof blankLine>,product:InvoiceProduct|null){
+  line.product=product
+  line.description=product?.name.slice(0,250) || ''
+  line.price=product ? Number(product.price) : ''
+  picker.value=''
+}
+const blankLine = () => ({key:crypto.randomUUID(),product:null as InvoiceProduct|null,description:'',qty:1,price:'' as string | number})
 const billLines = ref<ReturnType<typeof blankLine>[]>([])
 const lineCents = (l:ReturnType<typeof blankLine>) => Math.round(Number(l.price)*100)*Number(l.qty)
 const billTotal = computed(()=>billLines.value.reduce((n,l)=>n+lineCents(l),0))
@@ -373,6 +424,7 @@ function fillCustomer(){
 }
 async function startInvoice(){
   if(creating.value) return
+  picker.value=''
   issueKey=crypto.randomUUID()
   customerIndex.value=-1
   fillCustomer()
@@ -392,7 +444,7 @@ async function issueInvoice(){
   }
   issuing.value=true
   const body={key:issueKey,name:billName.value,email:billEmail.value,
-    lines:billLines.value.map(l=>({description:l.description.trim(),qty:Number(l.qty),cents:Math.round(Number(l.price)*100)}))}
+    lines:billLines.value.map(l=>({product_id:l.product?.id ?? null,description:l.description.trim(),qty:Number(l.qty),cents:Math.round(Number(l.price)*100)}))}
   try {
     if(!await dialog.confirm(`Issue ${money(billTotal.value/100)} to ${body.name}? This posts the sale to accounting. No email will be sent.`,
       {title:'Issue invoice',confirmText:'Issue Invoice'})) return

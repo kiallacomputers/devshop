@@ -8,6 +8,7 @@ export default defineEventHandler(async event => {
     || typeof b.email !== 'string' || b.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)
     || !Array.isArray(b.lines) || !b.lines.length || b.lines.length > 50
     || b.lines.some((l:any) => typeof l?.description !== 'string' || !l.description.trim() || l.description.length > 250
+      || (l.product_id != null && (!Number.isSafeInteger(l.product_id) || l.product_id < 1))
       || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 9999
       || !Number.isInteger(l.cents) || l.cents < 1 || l.cents > 99999999)
     || b.lines.reduce((s:number,l:any)=>s+l.qty*l.cents,0)>999999999) {
@@ -17,7 +18,8 @@ export default defineEventHandler(async event => {
   const {data:id,error} = await db.rpc('issue_direct_invoice',{
     p_key:b.key, p_name:b.name.trim(), p_email:b.email, p_lines:b.lines
   })
-  if (error) throw createError({statusCode:422,statusMessage:error.message==='Accounting period closed'
+  if (error) throw createError({statusCode:422,statusMessage:error.message==='Product unavailable'
+    ? 'A selected product is no longer available. Choose another product.' : error.message==='Accounting period closed'
     ? 'The accounting period is closed.' : 'Unable to issue invoice. Check the accounting settings.'})
   const result = await db.from('accounting_invoices').select('*,accounting_invoice_lines(*)').eq('id',id).single()
   if (result.error || !result.data) throw createError({statusCode:503,statusMessage:'Invoice issued. Refresh the register to view it.'})
