@@ -1,0 +1,1 @@
+alter table public.accounting_invoices add column if not exists public_token uuid; create unique index if not exists accounting_invoice_public_token_unique on public.accounting_invoices(public_token) where public_token is not null;
