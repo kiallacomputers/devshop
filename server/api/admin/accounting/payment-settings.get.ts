@@ -1,0 +1,2 @@
+import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
+export default defineEventHandler(async event=>{await requireSuperAdmin(event);setHeader(event,"Cache-Control","no-store");const {data,error}=await getAdminSupabase().from("accounting_payment_settings").select("*").eq("id",1).single();if(error)throw createError({statusCode:500,statusMessage:"Payment settings unavailable"});return data;});

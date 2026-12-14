@@ -12,6 +12,7 @@
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
+        <NuxtLink to="/admin/accounting/payment-settings" class="secondary">Payment Settings</NuxtLink>
         <NuxtLink to="/admin/accounting/receivables" class="secondary">Accounts Receivable</NuxtLink>
         <button type="button" class="secondary" :disabled="loading" @click="load">
           {{ loading ? 'Refreshing…' : 'Refresh' }}
