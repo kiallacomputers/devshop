@@ -5,11 +5,11 @@
    <h1 class="text-2xl font-black text-slate-950 sm:text-3xl">Payment reminders</h1>
    <button :disabled="busy" @click="refresh">Refresh</button>
   </div>
-  <p class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-   <b>DevKC simulation only.</b> The sandbox checks at 9 am Sydney time for invoices 1, 7, 14 and 30 days overdue.
-   Missed stages are combined into one reminder. Automatic reminders wait at least three days after the last reminder. No email leaves DevKC.
+  <p v-if="!statement" class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
+   <b>DevKC reminder simulation.</b> The sandbox checks at 9 am Sydney time for invoices 1, 7, 14 and 30 days overdue.
+   Missed stages are combined into one reminder. Automatic reminders wait at least three days after the last reminder. Automated reminders stay in the sandbox. Statement emails follow the invoice delivery settings.
   </p>
-  <p v-if="notice" role="status" class="rounded-lg bg-amber-50 p-3 font-semibold text-amber-950">{{notice}}</p>
+  <p v-if="notice && !statement" role="status" class="rounded-lg bg-amber-50 p-3 font-semibold text-amber-950">{{notice}}</p>
   <AdminAccountStatement v-if="statement" :invoice-id="Number(statement.id)" @close="statement=null" />
   <template v-else>
    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
