@@ -5,10 +5,11 @@ export default defineEventHandler(async (event) => {
 
   const supabase = getAdminSupabase();
 
+  const compact = getQuery(event).view === "list";
   const { data, error } = await supabase
     .from("products")
     .select(`
-      *,
+      ${compact ? "id,name,slug,product_code,category_id,price,buy_price_ex_gst,rrp_markup_percent,pricing_level_markup_override_percent,stock,low_stock_level,active,featured,refurbished,images,has_variants" : "*"},
       categories (
         id,
         name,
@@ -19,6 +20,7 @@ export default defineEventHandler(async (event) => {
         id,
         name,
         product_code,
+        stock,
         active
       )
     `)

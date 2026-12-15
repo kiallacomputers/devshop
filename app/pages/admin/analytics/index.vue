@@ -15,9 +15,9 @@
           <p class="mt-5 text-sm font-semibold uppercase tracking-wider text-blue-600">
             Administration
           </p>
-          <h1 class="mt-1 text-3xl font-bold text-slate-900">Traffic Analytics</h1>
+          <h1 class="mt-1 text-3xl font-bold text-slate-900">Store Analytics</h1>
           <p class="mt-2 max-w-2xl text-slate-500">
-            See which pages, products and categories visitors are viewing. Tracking is anonymous and does not store names, email addresses or raw IP addresses.
+            Compare online orders and customer activity with anonymous visitor traffic.
           </p>
         </div>
 
@@ -52,6 +52,28 @@
           </button>
         </div>
       </div>
+
+      <section class="mt-6 rounded-2xl border bg-white p-5 shadow-sm">
+        <h2 class="text-lg font-bold">Sales &amp; customers</h2>
+        <p v-if="salesError" role="alert" class="mt-3 text-red-700">{{ salesError }}</p>
+        <template v-else-if="sales">
+          <dl class="my-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <div v-for="metric in salesMetrics" :key="metric.label">
+              <dt class="text-sm text-slate-500">{{ metric.label }}</dt>
+              <dd class="text-2xl font-bold tabular-nums">{{ metric.value }}</dd>
+            </div>
+          </dl>
+          <p class="text-sm text-slate-600">Previous {{ days === 1 ? '24 hours' : days + ' days' }} · {{ aud(sales.previous) }} in sales</p>
+          <div v-if="sales.products.length" class="mt-4 border-t pt-3">
+            <h3 class="mb-2 text-sm font-bold">Top products by units sold</h3>
+            <div v-for="(item,i) in sales.products" :key="i" class="flex justify-between gap-4 py-1 text-sm">
+              <span>{{ item.name }}</span><strong>{{ item.units }}</strong>
+            </div>
+          </div>
+          <p class="mt-4 text-xs text-slate-500">Paid, processing, shipping and delivered shop orders only. Repeat buyers placed multiple orders in this period. Customers are grouped by email or account ID when available.</p>
+        </template>
+        <p v-else role="status">Loading sales…</p>
+      </section>
 
       <div
         v-if="reportMessage"
@@ -401,22 +423,44 @@ const devicePercent = (views: number) =>
     ? Math.round((Number(views || 0) / totalDeviceViews.value) * 100)
     : 0;
 
+type SalesSummary = { revenue:number; previous:number; orders:number; customers:number; repeat:number; products:{name:string;units:number}[] };
+const sales = ref<SalesSummary | null>(null);
+const salesError = ref("");
+const aud = new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format;
+const salesMetrics = computed(() => {
+  const s = sales.value;
+  return s ? [
+    {label:"Sales",value:aud(s.revenue)}, {label:"Orders",value:s.orders},
+    {label:"Average order",value: s.orders ? aud(s.revenue/s.orders) : "—"},
+    {label:"Customers",value:s.customers}, {label:"Repeat buyers",value:s.repeat}
+  ] : [];
+});
+let request = 0;
 async function loadAnalytics() {
+  const token = ++request;
+  sales.value = null;
+  salesError.value = "";
+  const summary = adminFetch<SalesSummary>("/api/admin/analytics/sales?days="+days.value)
+    .then(data => { if (request === token) sales.value = data; })
+    .catch(() => { if (request === token) salesError.value = "Unable to load sales. Try Refresh."; });
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    analytics.value = await adminFetch<AnalyticsData>(
+    const traffic = await adminFetch<AnalyticsData>(
       `/api/admin/analytics?days=${days.value}`,
     );
+    if (token === request) analytics.value = traffic;
   } catch (error: any) {
+    if (token !== request) return;
     errorMessage.value =
       error?.data?.statusMessage ||
       error?.statusMessage ||
       error?.message ||
       "Unable to load traffic analytics.";
   } finally {
-    loading.value = false;
+    await summary;
+    if (token === request) loading.value = false;
   }
 }
 

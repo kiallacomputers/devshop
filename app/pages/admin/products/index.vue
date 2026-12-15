@@ -50,7 +50,8 @@
             <select v-model="stockFilter"
               class="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
               <option value="">All Stock</option>
-              <option value="in-stock">In Stock</option>
+              <option value="attention">Stock alerts</option>
+              <option value="in-stock">Above threshold</option>
               <option value="low-stock">Low Stock</option>
               <option value="out-of-stock">Out of Stock</option>
             </select>
@@ -133,7 +134,7 @@
               <div v-for="product in sub.products" :key="`mobile-product-${product.id}`" class="bg-white p-4">
                 <div class="flex gap-3">
                   <div class="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
-                    <img v-if="firstImage(product)" :src="firstImage(product)" :alt="product.name" class="h-full w-full object-contain p-1" />
+                    <img loading="lazy" decoding="async" v-if="firstImage(product)" :src="firstImage(product)" :alt="product.name" class="h-full w-full object-contain p-1" />
                     <div v-else class="flex h-full w-full items-center justify-center text-[10px] text-slate-400">No image</div>
                   </div>
                   <div class="min-w-0 flex-1">
@@ -207,7 +208,7 @@
                     <td class="px-3 py-3">
                       <div class="flex items-center gap-3 min-w-[320px]">
                         <div class="admin-product-thumb h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
-                          <img v-if="firstImage(product)" :src="firstImage(product)" :alt="product.name"
+                          <img loading="lazy" decoding="async" v-if="firstImage(product)" :src="firstImage(product)" :alt="product.name"
                             class="h-full w-full object-contain p-1" />
                           <div v-else class="flex h-full w-full items-center justify-center text-[10px] text-slate-400">
                             No image
@@ -265,7 +266,7 @@
                     </td>
                     <td class="px-3 py-3 text-center">
                       <span v-if="product.has_variants" class="inline-flex justify-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">Variants</span>
-                      <span v-else class="inline-flex min-w-12 justify-center rounded-full px-2.5 py-1 text-xs font-bold" :class="stockClass(product.stock)">
+                      <span v-else class="inline-flex min-w-12 justify-center rounded-full px-2.5 py-1 text-xs font-bold" :class="stockClass(product.stock, product.low_stock_level)">
                         {{ Number(product.stock || 0) }}
                       </span>
                     </td>
@@ -300,6 +301,11 @@
               </template>
             </tbody>
           </table>
+        </div>
+        <div v-if="filteredProducts.length > displayLimit" class="flex flex-wrap items-center justify-center gap-4 border-t bg-white p-4 text-sm">
+          <span>Showing {{ displayLimit }} of {{ filteredProducts.length }}</span>
+          <button class="admin-btn-secondary" @click="displayLimit += 60">Show more</button>
+          <button class="font-bold text-blue-700" @click="displayLimit = filteredProducts.length">Show all</button>
         </div>
       </div>
 
@@ -439,7 +445,10 @@ type Product = {
   name: string;
   slug?: string | null;
   product_code?: string | null;
+  low_stock_level?: number | null;
+  has_variants?: boolean;
   product_variants?: Array<{
+    stock?: number | null;
     id: string | number;
     name?: string | null;
     product_code?: string | null;
@@ -496,7 +505,7 @@ const toggleVariants = (product: Product) => {
 };
 const search = ref("");
 const categoryFilter = ref("");
-const stockFilter = ref("");
+const stockFilter = ref(useRoute().query.stock === "attention" ? "attention" : "");
 
 const categoryMap = computed(() => {
   const map = new Map<string, Category>();
@@ -566,17 +575,21 @@ const filteredProducts = computed(() => {
       }
     }
 
-    const stock = Number(product.stock || 0);
-    if (product.has_variants && stockFilter.value) return true;
-    if (stockFilter.value === "in-stock" && stock <= 5) return false;
-    if (stockFilter.value === "low-stock" && (stock <= 0 || stock > 5)) return false;
-    if (stockFilter.value === "out-of-stock" && stock > 0) return false;
+    if (stockFilter.value) {
+      const limit = Number(product.low_stock_level ?? 5);
+      const variants = product.has_variants ? (product.product_variants || []).filter(v => v.active !== false) : [];
+      const levels = variants.length ? variants.map(v => Number(v.stock || 0)) : [Number(product.stock || 0)];
+      if (stockFilter.value === "attention" && (product.active === false || !levels.some(n => n <= limit))) return false;
+      if (stockFilter.value === "in-stock" && !levels.some(n => n > limit)) return false;
+      if (stockFilter.value === "low-stock" && !levels.some(n => n > 0 && n <= limit)) return false;
+      if (stockFilter.value === "out-of-stock" && !levels.some(n => n <= 0)) return false;
+    }
 
     return true;
   });
 });
 
-const groupedProducts = computed(() => {
+const sortedGroups = computed(() => {
   const mains = new Map<string, Map<string, Product[]>>();
 
   for (const product of filteredProducts.value) {
@@ -623,6 +636,23 @@ const groupedProducts = computed(() => {
     });
 });
 
+const displayLimit = ref(60);
+watch([search, categoryFilter, stockFilter], () => { displayLimit.value = 60; });
+const groupedProducts = computed(() => {
+  let left = displayLimit.value;
+  return sortedGroups.value.flatMap(main => {
+    if (!left) return [];
+    const before = left;
+    const subcategories = main.subcategories.flatMap(sub => {
+      if (!left) return [];
+      const products = sub.products.slice(0,left);
+      left -= products.length;
+      return [{...sub,products}];
+    });
+    return [{...main,subcategories,count:before-left}];
+  });
+});
+
 const hasFilters = computed(() =>
   Boolean(search.value || categoryFilter.value || stockFilter.value),
 );
@@ -639,10 +669,10 @@ const currency = (amount: number | string | null | undefined) =>
     currency: "AUD",
   }).format(Number(amount || 0));
 
-const stockClass = (value: number | string | null | undefined) => {
+const stockClass = (value: number | string | null | undefined, limit?: number | null) => {
   const stock = Number(value || 0);
   if (stock <= 0) return "bg-red-100 text-red-700";
-  if (stock <= 5) return "bg-amber-100 text-amber-700";
+  if (stock <= (limit ?? 5)) return "bg-amber-100 text-amber-700";
   return "bg-green-100 text-green-700";
 };
 
@@ -712,7 +742,7 @@ const loadProducts = async () => {
   errorMessage.value = "";
 
   try {
-    products.value = (await adminFetch<Product[]>("/api/admin/products")) || [];
+    products.value = (await adminFetch<Product[]>("/api/admin/products?view=list")) || [];
     overrideDrafts.value = Object.fromEntries(products.value.map((product) => [
       String(product.id),
       String(Number(product.pricing_level_markup_override_percent || 0)),

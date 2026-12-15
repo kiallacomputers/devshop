@@ -79,13 +79,13 @@
           </NuxtLink>
 
           <NuxtLink
-            to="/admin/inventory"
+            to="/admin/products?stock=attention"
             class="group rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
             :class="inventoryAttentionCount ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white'"
           >
             <div class="flex items-start justify-between gap-3">
               <div>
-                <p class="text-sm font-bold text-slate-700">Stock Attention</p>
+                <p class="text-sm font-bold text-slate-700">Stock alerts</p>
                 <p class="mt-2 text-3xl font-black text-slate-900">{{ inventoryAttentionCount }}</p>
               </div>
               <span class="rounded-xl bg-white p-2 text-amber-700 shadow-sm">
@@ -294,7 +294,7 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
           <div class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 class="text-lg font-bold text-slate-900">30-Day Sales Trend</h2>
+              <h2 class="text-lg font-bold text-slate-900">30-Day Sales Trend</h2><NuxtLink v-if="isSuperAdmin" class="text-sm font-bold text-blue-700" to="/admin/analytics">Sales &amp; customers →</NuxtLink>
               <p class="text-sm text-slate-500">Daily revenue from paid and active orders.</p>
             </div>
             <p class="text-sm text-slate-500">All-time <strong class="text-slate-900">{{ currency(dashboard.sales.allTimeRevenue) }}</strong></p>

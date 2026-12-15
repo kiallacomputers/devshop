@@ -57,6 +57,8 @@
   </main>
 </template>
 <script setup lang="ts">
+const confirmation = useAppDialog();
+
 definePageMeta({layout:'admin'});
 const {adminFetch}=useAdminFetch();
 const permissionSections=[
@@ -75,7 +77,7 @@ const load=async()=>{const r:any=await adminFetch('/api/admin/security-groups');
 const resetForm=()=>{editId.value=null;Object.assign(form,blank())};
 const edit=(g:any)=>{editId.value=g.id;form.name=g.name;form.description=g.description||'';const perms=blank().permissions;for(const s of permissionSections)for(const i of s.items)perms[i.key]=g.permissions?.[i.key]===true||g.permissions?.[s.key]===true;form.permissions=perms;for(const s of permissionSections)if(groupCount(g,s))openSections.add(s.key);window.scrollTo({top:0,behavior:'smooth'})};
 const save=async()=>{error.value='';message.value='';if(!form.name.trim()){error.value='Group name is required.';return}saving.value=true;try{const url=editId.value?`/api/admin/security-groups/${editId.value}`:'/api/admin/security-groups';await adminFetch(url,{method:editId.value?'PUT':'POST',body:{name:form.name,description:form.description,permissions:form.permissions}});message.value=editId.value?'Security group updated.':'Security group created.';resetForm();await load()}catch(e:any){error.value=e?.data?.statusMessage||e?.message||'Unable to save group.'}finally{saving.value=false}};
-const remove=async(g:any)=>{if(!confirm(`Delete security group “${g.name}”?`))return;try{await adminFetch(`/api/admin/security-groups/${g.id}`,{method:'DELETE'});message.value='Security group deleted.';await load()}catch(e:any){error.value=e?.data?.statusMessage||e?.message||'Unable to delete group.'}};
+const remove=async(g:any)=>{if(!await confirmation.confirm(`Delete security group “${g.name}”?`, {title:"Delete group?",confirmText:"Delete",danger:true}))return;try{await adminFetch(`/api/admin/security-groups/${g.id}`,{method:'DELETE'});message.value='Security group deleted.';await load()}catch(e:any){error.value=e?.data?.statusMessage||e?.message||'Unable to delete group.'}};
 const assign=async(a:any,id:string)=>{try{await adminFetch('/api/admin/security-groups/assign',{method:'PUT',body:{user_id:a.id,security_group_id:id||null}});message.value=`Access updated for ${a.email}.`;await load()}catch(e:any){error.value=e?.data?.statusMessage||e?.message||'Unable to assign group.';await load()}};
 onMounted(load);
 </script>

@@ -8,14 +8,14 @@ const LOW_STOCK_LIMIT = 5;
 
 const money2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
 
-const melbourneDayKey = (value: Date | string) => {
-  const date = value instanceof Date ? value : new Date(value);
-  const parts = new Intl.DateTimeFormat("en-CA", {
+const dayFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Australia/Melbourne",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(date);
+  });
+const melbourneDayKey = (value: Date | string) => {
+  const parts = dayFormatter.formatToParts(new Date(value));
   const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 };
@@ -51,7 +51,6 @@ export default defineEventHandler(async (event) => {
     productsResult,
     categoriesResult,
     ordersResult,
-    recentOrdersResult,
     waitingResult,
     quotesResult,
     crmProfilesResult,
@@ -61,7 +60,7 @@ export default defineEventHandler(async (event) => {
     supabase
       .from("products")
       .select(`
-        id,name,slug,product_code,stock,active,has_variants,buy_price_ex_gst,category_id,
+        id,name,slug,product_code,stock,low_stock_level,active,has_variants,buy_price_ex_gst,category_id,
         categories(id,name),
         product_variants(id,product_id,name,product_code,stock,active)
       `)
@@ -72,11 +71,6 @@ export default defineEventHandler(async (event) => {
       .select("id,user_id,customer_email,customer_name,total,status,created_at")
       .order("created_at", { ascending: false })
       .limit(5000),
-    supabase
-      .from("orders")
-      .select("id,user_id,customer_email,customer_name,total,status,created_at")
-      .order("created_at", { ascending: false })
-      .limit(10),
     supabase
       .from("customer_back_in_stock_notifications")
       .select("product_id,variant_id,user_id,status")
@@ -98,7 +92,7 @@ export default defineEventHandler(async (event) => {
     Promise.resolve().then(() => supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })).catch(() => null),
   ]);
 
-  for (const result of [productsResult, categoriesResult, ordersResult, recentOrdersResult]) {
+  for (const result of [productsResult, categoriesResult, ordersResult]) {
     if (result.error) {
       throw createError({ statusCode: 500, statusMessage: result.error.message || "Unable to load dashboard data." });
     }
@@ -159,6 +153,7 @@ export default defineEventHandler(async (event) => {
           code: variant.product_code || product.product_code || "",
           category: product.categories?.name || "Uncategorised",
           stock,
+          threshold: Number(product.low_stock_level ?? LOW_STOCK_LIMIT),
           active: product.active !== false && variant.active !== false,
           buy_price_ex_gst: baseCost,
           stock_value_ex_gst: baseCost * stock,
@@ -176,6 +171,7 @@ export default defineEventHandler(async (event) => {
         code: product.product_code || "",
         category: product.categories?.name || "Uncategorised",
         stock,
+        threshold: Number(product.low_stock_level ?? LOW_STOCK_LIMIT),
         active: product.active !== false,
         buy_price_ex_gst: baseCost,
         stock_value_ex_gst: baseCost * stock,
@@ -208,7 +204,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const activeInventory = inventoryItems.filter((item) => item.active);
-  const lowStockItems = activeInventory.filter((item) => item.stock > 0 && item.stock <= LOW_STOCK_LIMIT);
+  const lowStockItems = activeInventory.filter((item) => item.stock > 0 && item.stock <= item.threshold);
   const outOfStockItems = activeInventory.filter((item) => item.stock <= 0);
   const stockValueExGst = activeInventory.reduce((sum, item) => sum + Number(item.stock_value_ex_gst || 0), 0);
   const stockUnits = activeInventory.reduce((sum, item) => sum + Number(item.stock || 0), 0);
@@ -221,10 +217,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const inventoryAttention = activeInventory
-    .filter((item) => item.stock <= LOW_STOCK_LIMIT || item.waiting_customers > 0 || item.open_order_qty > 0)
+    .filter((item) => item.stock <= item.threshold || item.waiting_customers > 0 || item.open_order_qty > 0)
     .sort((a, b) => {
-      const aScore = (a.stock === 0 ? 10000 : 0) + a.waiting_customers * 100 + a.open_order_qty * 50 + Math.max(0, LOW_STOCK_LIMIT - a.stock);
-      const bScore = (b.stock === 0 ? 10000 : 0) + b.waiting_customers * 100 + b.open_order_qty * 50 + Math.max(0, LOW_STOCK_LIMIT - b.stock);
+      const aScore = (a.stock === 0 ? 10000 : 0) + a.waiting_customers * 100 + a.open_order_qty * 50 + Math.max(0, a.threshold - a.stock);
+      const bScore = (b.stock === 0 ? 10000 : 0) + b.waiting_customers * 100 + b.open_order_qty * 50 + Math.max(0, b.threshold - b.stock);
       return bScore - aScore || a.stock - b.stock;
     })
     .slice(0, 8)
@@ -421,6 +417,6 @@ export default defineEventHandler(async (event) => {
       new30d: newCustomers30d,
     } : { total: 0, new30d: 0 },
     topProducts: (canSales || canInventory) ? topProducts : [],
-    recentOrders: canSales ? (recentOrdersResult.data || []) : [],
+    recentOrders: canSales ? (ordersResult.data || []).slice(0, 10) : [],
   };
 });

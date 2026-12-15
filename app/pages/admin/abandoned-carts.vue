@@ -4,7 +4,7 @@
       <div>
         <h1 class="text-2xl font-black">Abandoned Carts</h1>
         <p class="mt-1 text-sm text-slate-500">
-          Carts become abandoned after 60 minutes without activity. Recovery emails are manual.
+          Carts become abandoned after 60 minutes without activity. DevKC simulates recovery emails. Each abandoned cart can receive one reminder every 24 hours.
         </p>
       </div>
       <button class="admin-btn-secondary" @click="load">Refresh</button>
@@ -18,19 +18,22 @@
     </div>
 
     <div
-      v-if="error"
+      v-if="error" role="alert"
       class="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700"
     >
       {{ error }}
     </div>
 
     <div
-      v-if="success"
+      v-if="success" role="status"
       class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800"
     >
       {{ success }}
     </div>
 
+    <label class="mb-4 flex items-center gap-2 text-sm font-semibold">
+      <input v-model="readyOnly" type="checkbox" /> Ready for recovery only · {{ ready.length }} carts worth {{ money(ready.reduce((n,r) => n + Number(r.cart_value || 0), 0)) }}
+    </label>
     <div class="overflow-x-auto rounded-2xl border bg-white">
       <table class="w-full min-w-[1000px] text-sm">
         <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
@@ -45,7 +48,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.id" class="border-t align-top">
+          <tr v-for="r in visibleRows" :key="r.id" class="border-t align-top">
             <td class="p-3">
               <b>{{ r.customer_name || "Customer" }}</b>
               <div class="text-xs text-slate-500">{{ r.customer_email }}</div>
@@ -75,7 +78,7 @@
 
             <td class="p-3">
               <div v-if="r.recovery_email_sent_at">
-                Sent {{ date(r.recovery_email_sent_at) }}
+                Simulated {{ date(r.recovery_email_sent_at) }}
                 <div class="text-xs text-slate-500">
                   {{ r.recovery_email_count }} email(s)
                 </div>
@@ -85,19 +88,20 @@
 
             <td class="p-3 text-right">
               <button
-                v-if="!['converted', 'expired'].includes(r.status)"
+                v-if="eligible(r)"
                 class="admin-btn-secondary"
-                :disabled="sending === r.id"
+                :disabled="!!sending"
                 @click="send(r)"
               >
-                {{ sending === r.id ? "Sending…" : "Send recovery" }}
+                {{ sending === r.id ? "Sending…" : "Simulate recovery" }}
               </button>
+              <span v-else-if="r.status === 'abandoned'" class="text-xs text-slate-500">{{ blocked(r) }}</span>
             </td>
           </tr>
 
-          <tr v-if="!loading && !rows.length">
+          <tr v-if="!loading && !visibleRows.length">
             <td colspan="7" class="p-8 text-center text-slate-500">
-              No carts recorded yet.
+              {{ readyOnly ? 'No carts ready for recovery.' : 'No carts recorded yet.' }}
             </td>
           </tr>
         </tbody>
@@ -113,6 +117,18 @@ const supabase = useSupabaseClient();
 const dialog = useAppDialog();
 
 const rows = ref<any[]>([]);
+const readyOnly = ref(false);
+const clock = ref(Date.now());
+function blocked(r:any) {
+  if (r.status !== "abandoned" || r.order_id || r.converted_at || !r.items?.length || !r.recovery_token) return "Unavailable";
+  if (!r.customer_email?.trim()) return "No email address";
+  if (!(Date.parse(r.last_activity_at) <= clock.value - 3600000)) return "Recently active";
+  const next = Date.parse(r.recovery_email_sent_at) + 86400000;
+  return next > clock.value ? "Available " + date(next) : "";
+}
+const eligible = (r:any) => !blocked(r);
+const ready = computed(() => rows.value.filter(eligible));
+const visibleRows = computed(() => readyOnly.value ? ready.value : rows.value);
 const loading = ref(false);
 const error = ref("");
 const success = ref("");
@@ -129,6 +145,7 @@ async function headers() {
 }
 
 async function load() {
+  clock.value = Date.now();
   loading.value = true;
   error.value = "";
 
@@ -169,7 +186,7 @@ async function send(r: any) {
 
   const confirmed = await dialog.confirm(
     [
-      "A recovery email will be sent with a secure link that restores this customer's cart.",
+      "DevKC will simulate a recovery email. No message will leave the sandbox.",
       "",
       `Customer: ${r.customer_name || "Customer"}`,
       `Email: ${r.customer_email || "No email address"}`,
@@ -183,8 +200,8 @@ async function send(r: any) {
         : "No recovery email has been sent yet.",
     ].join("\n"),
     {
-      title: "Send recovery email?",
-      confirmText: "Send Recovery Email",
+      title: "Simulate recovery?",
+      confirmText: "Simulate recovery",
       cancelText: "Cancel",
     },
   );
@@ -199,11 +216,7 @@ async function send(r: any) {
       headers: await headers(),
     });
 
-    success.value = `Recovery email sent to ${r.customer_email}.`;
-    await dialog.alert(
-      `The recovery email was sent successfully to ${r.customer_email}.`,
-      "Recovery email sent",
-    );
+    success.value = "Recovery recorded in the DevKC outbox. No email was sent.";
     await load();
   } catch (e: any) {
     const message =
@@ -212,7 +225,7 @@ async function send(r: any) {
       "Unable to send recovery email";
 
     error.value = message;
-    await dialog.alert(message, "Recovery email not sent");
+
   } finally {
     sending.value = "";
   }
