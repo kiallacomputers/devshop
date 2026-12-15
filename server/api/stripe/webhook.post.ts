@@ -115,7 +115,7 @@ export default defineEventHandler(async (event) => {
   console.log("EVENT ID:", stripeEvent.id);
   console.log("EVENT TYPE:", stripeEvent.type);
 
-  if (stripeEvent.type === "refund.created" || stripeEvent.type === "refund.updated" || stripeEvent.type === "charge.refund.updated") {
+  if (stripeEvent.type === "refund.failed" || stripeEvent.type === "refund.created" || stripeEvent.type === "refund.updated" || stripeEvent.type === "charge.refund.updated") {
     return await reconcileStripeRefund(stripe, (stripeEvent.data.object as StripeTypes.Refund).id);
   }
 

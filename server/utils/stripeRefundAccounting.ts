@@ -1,3 +1,4 @@
+import {deliverForPart} from '~~/server/utils/creditDelivery'
 import type Stripe from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 
@@ -35,8 +36,9 @@ export async function reconcileStripeRefund(stripe: Stripe, refundId: string) {
    await reportStripeProgress(part,session.id,refund.amount,refund.status||'unknown',refund.id)
    return {received:true,ignored:true,reason:'Refund not succeeded'}
   }
-  const {error}=await db.rpc('confirm_product_credit',{p_part:part,p_reference:refund.id,p_actor:null,p_session:session.id,p_cents:refund.amount});
+  const {data:posted,error}=await db.rpc('confirm_product_credit',{p_part:part,p_reference:refund.id,p_actor:null,p_session:session.id,p_cents:refund.amount});
   if(error)throw createError({statusCode:503,statusMessage:'Credit requires reconciliation',cause:error});
+  if(posted)await deliverForPart(part)
   return {received:true,refundRecorded:true};
  }
  const {data:order,error}=await db.from("orders").select("id,total").eq("stripe_session_id",session.id).maybeSingle();

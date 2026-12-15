@@ -12,7 +12,7 @@ export default defineEventHandler(async event=>{
  const [lines,sources,credits,legacy]=await Promise.all([
    db.from('product_credit_lines').select('*').eq('invoice_id',i.id).order('line_id'),
    db.from('product_credit_sources').select('*').eq('invoice_id',i.id).order('source'),
-   db.from('product_credits').select('*,product_credit_parts(*)').eq('invoice_id',i.id).order('created_at',{ascending:false}),
+   db.from('product_credits').select('*,product_credit_parts(*),credit_items(*)').eq('invoice_id',i.id).is('closed_at',null).order('created_at',{ascending:false}),
    db.from('accounting_stripe_refunds').select('id,stripe_refund_id,amount,refund_date').eq('invoice_id',i.id)
  ]).then(rows=>rows.map(checked))
  sources.sort((a:any,b:any)=>Number(b.method==='Stripe')-Number(a.method==='Stripe'))

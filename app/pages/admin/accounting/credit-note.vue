@@ -5,12 +5,18 @@
 <template v-if="note?.parts">
  <StripeRefundStatus v-for="part in note.parts.filter((p:any)=>p.method==='Stripe')" :key="part.confirmation" :part="part" :number="note.number" :requested="note.created_at" :posted="note.posted_at"/>
 </template>
+<div v-if="note?.items" class="print:hidden mb-4 flex flex-wrap items-center gap-4 rounded-lg bg-slate-50 p-3">
+ <button class="font-bold text-blue-700" @click="downloadPdf">Download credit PDF</button>
+ <span>{{note.email==='simulated'?'PDF email simulated in DevKC':note.email?'PDF email '+note.email:'Historical credit'}}</span>
+ <button v-if="['failed','queued'].includes(note.email)" :disabled="retrying" class="font-bold text-blue-700" @click="retryEmail">Retry PDF email</button>
+ <span role="status">{{mailStatus}}</span>
+</div>
 <article v-if="note" id="credit-document" class="credit-paper">
 <header class="credit-header"><img :src="note.logo" alt="Kialla Computers logo"/><div class="company"><h1>KIALLA COMPUTERS</h1><p>Computer Sales, Service &amp; ICT Solutions</p></div><div class="doc-type">CREDIT NOTE<br/><small>SANDBOX DRAFT</small></div></header>
 <div class="metadata"><div><b>Credit note: {{note.number}}</b><p>Original invoice: {{note.invoice.invoice_number}}</p><p v-if="note.refund.order_id">Order: #{{note.refund.order_id}}</p></div><div>Date: {{formatDate(note.refund.refund_date)}}</div></div>
 <section class="customer"><h2>CREDIT TO</h2><p>{{note.invoice.customer_name || 'Customer'}}</p></section>
 <section class="customer"><h2>CREDIT DETAILS</h2><template v-if="note.parts"><p class="reference" v-for="part in note.parts" :key="part.confirmation">{{part.method}} · {{money(part.cents/100)}} · {{part.confirmation}}</p></template><template v-else><p>Payment method: Stripe</p><p class="reference">Refund reference: {{note.refund.stripe_refund_id}}</p></template></section>
-<table class="credit-table"><thead><tr><th>DESCRIPTION</th><th>AMOUNT (AUD)</th></tr></thead><tbody><tr><td>{{note.description || ('Payment refund against '+note.invoice.invoice_number)}}</td><td>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr></tbody></table>
+<table class="credit-table"><thead><tr><th>DESCRIPTION</th><th>{{note.items?"INCL. GST (AUD)":"AMOUNT (AUD)"}}</th></tr></thead><tbody><tr v-for="item in note.items" :key="item.line_id"><td>{{item.kind==='return'?'Return × '+item.qty:'Price adjustment'}} · {{item.accounting_invoice_lines.description}}</td><td>{{money(item.cents/100)}}</td></tr><tr v-if="!note.items?.length"><td>{{note.description || ('Payment refund against '+note.invoice.invoice_number)}}</td><td>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr></tbody></table>
 <div class="totals"><div><span>Subtotal (excl. GST)</span><span>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</span></div><div><span>GST adjustment</span><span>{{money(note.refund.gst_amount)}}</span></div><div class="total"><span>TOTAL CREDIT</span><span>{{money(note.refund.amount)}}</span></div></div>
 <footer><p>Thank you for choosing Kialla Computers.</p><p>Please retain this credit note with your original invoice.</p><p class="draft">Sandbox draft only — not a tax adjustment note. {{note.restock?'Returned to stock.':'Stock unchanged.'}}</p></footer>
 </article>
@@ -22,7 +28,24 @@ definePageMeta({layout:"admin",middleware:["admin","superadmin"]});
 const {adminFetch}=useAdminFetch();const route=useRoute();const note=ref<any>(null),error=ref("");
 const money=(v:any)=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(Number(v));
 const notification=ref<any>(null);
-async function preview(){if(note.value.parts){notification.value={subject:'Credit note '+note.value.number,body:'Your credit of '+money(note.value.refund.amount)+' for '+note.value.description+' has been processed via your original payment method(s).'};return}try{notification.value=await adminFetch("/api/admin/accounting/refunds/notification-preview?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load notification preview.";}}
+const retrying=ref(false),mailStatus=ref('')
+async function retryEmail(){
+ retrying.value=true
+ try{
+ const result:any=await adminFetch('/api/admin/accounting/refunds',{method:'POST',body:{id:route.query.credit,action:'email'}})
+ note.value.email=result.email
+ mailStatus.value=result.email==='simulated'?'Recorded in sandbox outbox.':'Check the invoice email address.'
+ }catch{mailStatus.value='Email retry unavailable.'}finally{retrying.value=false}
+}
+async function downloadPdf(){
+ try{
+ const blob=await adminFetch<Blob>('/api/admin/accounting/refunds/credit-pdf?credit='+encodeURIComponent(String(route.query.credit)),{responseType:'blob'})
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(blob);link.download=note.value.number+'.pdf';link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ }catch{mailStatus.value='Credit PDF unavailable.'}
+}
+async function preview(){if(note.value.parts){notification.value={subject:'Credit note '+note.value.number,body:'Your credit of '+money(note.value.refund.amount)+' has been applied to invoice '+note.value.invoice.invoice_number+'. Your credit note is attached. '+note.value.parts.map((p:any)=>p.method+' '+money(p.cents/100)).join(', ')};return}try{notification.value=await adminFetch("/api/admin/accounting/refunds/notification-preview?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load notification preview.";}}
 function formatDate(v:string){return formatSalesDate(v);}
 function printNote(){window.print()}
 onMounted(async()=>{try{note.value=await adminFetch("/api/admin/accounting/refunds/credit-note?"+(route.query.credit?"credit=":"id=")+encodeURIComponent(String(route.query.credit||route.query.id||"")));}catch{error.value="Unable to load credit note.";}});

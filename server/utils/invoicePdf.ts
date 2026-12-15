@@ -17,6 +17,7 @@ type InvoiceAddress = {
 };
 
 export type InvoiceData = {
+  creditFor?: string;
   accounting?: {number:string; due:string; subtotal:number; gst:number; paid:number; details:string[]; url:string};
   id: string | number;
   customer_name?: string | null;
@@ -113,7 +114,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
     y = top;
     drawLogo(left, y - 42, 42, 42);
     setFont("F2", 14);
-    text(left + 52, y - 16, `Kialla Computers - Invoice ${invoiceNumber(order)} (continued)`);
+    text(left + 52, y - 16, `Kialla Computers - ${order.creditFor?"Credit note":"Invoice"} ${invoiceNumber(order)} (continued)`);
     y -= 54;
     line(left, y, right, y);
     y -= 20;
@@ -125,24 +126,24 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   setFont("F1", 10);
   text(left + 78, y - 37, "Computer Sales, Service & ICT Solutions");
   setFont("F2", 10);
-  text(425, y - 4, order.accounting ? "TAX INVOICE" : "SALES INVOICE");
+  text(425, y - 4, order.creditFor ? "CREDIT NOTE" : order.accounting ? "TAX INVOICE" : "SALES INVOICE");
   y -= 78;
   line(left, y, right, y);
   y -= 24;
 
   setFont("F2", 11);
-  text(left, y, `Invoice: ${invoiceNumber(order)}`);
+  text(left, y, `${order.creditFor?"Credit note":"Invoice"}: ${invoiceNumber(order)}`);
   setFont("F1", 10);
   const dateText = formatSalesDate(order.paid_at, formatSalesDate(new Date()));
   text(360, y, `Date: ${dateText}`);
   y -= 18;
-  text(left, y, order.accounting ? `Due: ${formatSalesDate(order.accounting.due, "Not specified")}` : `Order: #${order.id}`);
+  text(left, y, order.creditFor ? `Original invoice: ${order.creditFor}` : order.accounting ? `Due: ${formatSalesDate(order.accounting.due, "Not specified")}` : `Order: #${order.id}`);
   y -= 28;
 
   const isPickup = String(order.shipping_service_code || "").toUpperCase() === "STORE_PICKUP";
 
   setFont("F2", 11);
-  text(left, y, order.accounting ? "BILL TO" : isPickup ? "PICKUP FROM" : "DELIVER TO");
+  text(left, y, order.creditFor ? "CREDIT TO" : order.accounting ? "BILL TO" : isPickup ? "PICKUP FROM" : "DELIVER TO");
   y -= 18;
   setFont("F1", 10);
 
@@ -227,7 +228,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   setFont("F1", 10);
   if(order.accounting){
     const a=order.accounting;
-    for(const [label,value] of [["Subtotal",a.subtotal],["GST",a.gst],["Total",orderTotal],["Paid",a.paid],["Outstanding",Math.max(0,orderTotal-a.paid)]] as [string,number][]){text(390,y,label);text(485,y,money(value));y-=18;}
+    for(const [label,value] of (order.creditFor?[["Subtotal",a.subtotal],["GST",a.gst],["Total credit",orderTotal]]:[["Subtotal",a.subtotal],["GST",a.gst],["Total",orderTotal],["Paid",a.paid],["Outstanding",Math.max(0,orderTotal-a.paid)]]) as [string,number][]){text(390,y,label);text(485,y,money(value));y-=18;}
     y-=12;
     for(const detail of [...a.details,a.url]){ensure(24);setFont("F1",9);text(left,y,detail);y-=16;}
   }else{
@@ -253,7 +254,7 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   setFont("F1", 9);
   text(left, y, "Thank you for purchasing from Kialla Computers.");
   y -= 14;
-  text(left, y, "Please retain this invoice for your records and warranty purposes.");
+  text(left, y, order.creditFor ? "Please retain this credit note with your original invoice." : "Please retain this invoice for your records and warranty purposes.");
 
   const objects: Array<Buffer | undefined> = [];
   const pageObjectNumbers: number[] = [];

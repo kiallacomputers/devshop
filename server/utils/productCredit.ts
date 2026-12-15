@@ -9,7 +9,7 @@ export function checked(result:any){
  if(result.error || result.data==null) throw createError({statusCode:409,statusMessage:'Refund records changed or unavailable. Reload and check history.'})
  return result.data
 }
-export async function cardRefund(part:any,created:string){
+export async function cardRefund(part:any,created:string,checkOnly=false){
  const key=String(process.env.STRIPE_SECRET_KEY||useRuntimeConfig().stripeSecretKey||'').trim()
  const stop=(message:string):never=>{throw createError({statusCode:409,statusMessage:message})}
  if(!/^(sk|rk)_test_\S+$/.test(key)||!part.session_id?.startsWith('cs_test_'))return stop('Test payment required')
@@ -27,6 +27,7 @@ export async function cardRefund(part:any,created:string){
  if(previous.length>=1000)return stop('Review Stripe refund history')
  let refund=previous.find(r=>r.metadata?.credit_part===part.id)
  if(!refund){
+   if(checkOnly || part.stripe_reference)return stop('No matching Stripe refund found. Review the original transaction.')
    if(Date.now()-Date.parse(created)>20*3600*1000)return stop('Check Stripe before retrying an expired request')
    const reserved=previous.filter(r=>!['failed','canceled'].includes(r.status||'')).reduce((s,r)=>s+r.amount,0)
    if(Math.max(reserved,charge.amount_refunded)+part.cents>intent.amount_received)return stop('Insufficient Stripe balance. Reconcile before retrying.')
@@ -34,6 +35,7 @@ export async function cardRefund(part:any,created:string){
    refund=await stripe.refunds.create({payment_intent:pid,amount:part.cents,metadata:{credit_part:part.id}},
      {idempotencyKey:'devkc-credit-'+part.id})
  }
+ if(refund.amount!==part.cents||refund.currency!=='aud'||(part.stripe_reference && refund.id!==part.stripe_reference))return stop('Stripe reference mismatch')
  if(refund.amount===part.cents && refund.currency==='aud')await reportStripeProgress(part.id,session.id,part.cents,refund.status||'unknown',refund.id)
  if(refund.status!=='succeeded')return refund.status||'pending'
  await reconcileStripeRefund(stripe,refund.id)

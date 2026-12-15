@@ -14,6 +14,7 @@ type EmailAttachment = {
 type SendDomainEmailOptions = {
   to: EmailRecipient | EmailRecipient[];
   subject: string;
+  creditId?:string;
   html: string;
   replyTo?: EmailRecipient[];
   attachments?: EmailAttachment[];
@@ -35,7 +36,10 @@ export async function sendDomainEmail(options: SendDomainEmailOptions): Promise<
   const subject=String(options.subject||"").toLowerCase();
   const category=/password|reset|mfa|verification|security|authenticat/.test(subject)?"authentication":/invoice/.test(subject)?"invoice":/dispatch|shipping|shipped/.test(subject)?"shipping":/order/.test(subject)?"order":"other";
   const db=getAdminSupabase();
-  const {error}=await db.from("devkc_email_outbox").insert({category,recipient_count:(Array.isArray(options.to)?options.to:[options.to]).filter(r=>r?.address).length,attachment_count:options.attachments?.length||0});
+  const row={category,recipient_count:(Array.isArray(options.to)?options.to:[options.to]).filter(r=>r?.address).length,attachment_count:options.attachments?.length||0}
+  const {error}=options.creditId
+   ? await db.from("devkc_email_outbox").upsert({...row,credit_id:options.creditId},{onConflict:'credit_id',ignoreDuplicates:true})
+   : await db.from("devkc_email_outbox").insert(row)
   if(error) throw new Error("DevKC email interception failed.");
   return {sent:true,senderEmail:"sandbox@example.invalid"};
 }

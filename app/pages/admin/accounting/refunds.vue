@@ -4,12 +4,16 @@
  <h1 class="text-3xl font-black">{{search?'Apply Credit':'Credit Notes'}}</h1>
  <p class="text-slate-600">Sandbox only · Credits reduce the outstanding balance first. Any refund goes to the original payment source.</p>
  <section v-if="!search">
+  <div class="flex flex-wrap gap-2">
+   <button type="button" v-for="opt in filters" :key="opt" :aria-pressed="filter===opt" :class="filter===opt?'ring-2 ring-blue-400 ring-offset-2':'opacity-75'" @click="filter=opt">{{opt}} ({{notes.filter(n=>fits(n,opt)).length}})</button>
+  </div>
+  <p class="text-sm text-slate-600">Open an outstanding credit to check Stripe, retry the same request or confirm a manual refund. No customer emails leave DevKC.</p>
   <label>Search credit notes<input v-model.trim="term" placeholder="Credit number, invoice or customer"></label>
   <p v-if="busy">Loading…</p>
   <p v-else-if="!matches.length && !message">No matching credits. Open an invoice to apply a credit.</p>
-  <NuxtLink v-for="c in matches" :key="c.url" :to="c.url" class="flex flex-wrap justify-between gap-2 border-b py-4">
+  <NuxtLink v-for="c in matches" :key="c.number" :to="c.url" class="flex flex-wrap justify-between gap-2 border-b py-4">
    <span><strong class="text-blue-700">{{c.number}} · {{c.invoice_number}}</strong><br>{{c.customer_name}} · {{formatSalesDate(c.date)}}</span>
-   <span class="text-right">{{c.kind}} · {{money(c.amount*100)}}<br><strong class="text-blue-700">{{c.posted?'View / print':'Review pending credit'}}</strong></span>
+   <span class="text-right">{{c.kind}} · {{money(c.amount*100)}}<br><strong class="text-blue-700">{{c.closed?'Closed · released':c.posted?(c.email==='failed'?'PDF email failed':c.email==='queued'?'PDF queued':'View / print'):c.state}}</strong></span>
   </NuxtLink>
  </section>
  <div id="stripe-progress" v-if="processing" role="status" class="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
@@ -26,33 +30,31 @@
   </section>
   <form v-if="!data.blocked && !pending && available>0" @submit.prevent="submit">
    <fieldset class="space-y-4 rounded-xl border bg-white p-5" :disabled="busy">
-    <label>Product or service
-     <select v-model="lineId" @change="reset">
-      <option v-for="l in data.lines" :value="l.line_id" :key="l.line_id" :disabled="!l.remaining || !l.units">{{l.description}} · {{money(l.remaining)}} left</option>
-     </select>
-    </label>
-    <template v-if="line">
-     <p>{{line.units}} of {{line.quantity}} units retained · Original {{money(line.original_cents)}} · Remaining {{money(line.remaining)}}</p>
-     <div class="flex flex-wrap gap-4">
-      <label><input type="radio" v-model="kind" value="return" @change="reset"> Product return</label>
-      <label><input type="radio" v-model="kind" value="adjustment" @change="reset"> Price adjustment</label>
+    <h2>Select products or services</h2>
+    <article v-for="r in rows" :key="r.line_id" class="rounded-xl border p-4 space-y-3" :class="r.selected?'border-blue-400 bg-blue-50/40':''">
+     <label class="flex items-start gap-3"><input type="checkbox" v-model="r.selected">
+      <span class="flex-1">{{r.description}}<small class="block text-slate-600">{{r.units}} of {{r.quantity}} retained · {{money(r.remaining)}} available</small></span>
+      <strong v-if="r.selected">{{money(lineCents(r))}}</strong>
+     </label>
+     <div v-if="r.selected" class="grid gap-3 sm:grid-cols-2">
+      <label>Credit type<select v-model="r.kind"><option value="return">Product return</option><option value="adjustment">Price adjustment</option></select></label>
+      <template v-if="r.kind==='return'">
+       <label>Quantity returned<input type="number" min="1" :max="r.units" v-model.number="r.qty" required></label>
+       <label v-if="r.can_restock"><input type="checkbox" v-model="r.restock"> Return {{r.qty}} to saleable stock</label>
+       <small v-else>No eligible stock issue. Stock stays unchanged.</small>
+      </template>
+      <template v-else>
+       <label>Reduction type<select v-model="r.unit" @change="r.amount=''"><option value="aud">Dollar amount</option><option value="pct">Percentage of remaining value</option></select></label>
+       <label>{{r.unit==='pct'?'Percentage (%)':'Reduction (AUD)'}}<input type="number" min="0.01" step="0.01" :max="r.unit==='pct'?99.99:(r.remaining-1)/100" v-model.number="r.amount" required></label>
+       <small>Customer keeps the product. Stock stays unchanged.</small>
+      </template>
+      <p>Remaining after credit {{money(r.remaining-lineCents(r))}}</p>
      </div>
-     <template v-if="kind==='return'">
-      <label>Quantity returned<input v-model.number="qty" type="number" min="1" :max="line.units" required></label>
-      <label v-if="line.can_restock"><input v-model="restock" type="checkbox"> Return {{qty}} to saleable stock</label>
-      <p v-else class="text-sm">No eligible stock issue for this item. Stock will stay unchanged.</p>
-     </template>
-     <template v-else>
-      <div class="grid gap-3 sm:grid-cols-2">
-       <label>Reduction type<select v-model="unit" @change="amount=''"><option value="aud">Dollar amount</option><option value="pct">Percentage of remaining value</option></select></label>
-       <label>{{unit==='pct'?'Percentage (%)':'Reduction (AUD)'}}<input v-model="amount" type="number" min="0.01" step="0.01" :max="unit==='pct'?99.99:line.remaining/100" required></label>
-      </div>
-      <p>The customer keeps the product. Stock stays unchanged.</p>
-     </template>
+    </article>
+    <template v-if="rows.length">
      <label>Reason<input v-model.trim="reason" maxlength="300" required placeholder="Reason for this credit"></label>
      <div class="rounded-xl bg-blue-50 p-4">
-      <h2>Credit {{money(cents)}}</h2>
-      <p>Revised line total {{money(Math.max(0,line.remaining-cents))}}</p>
+      <h2>Credit {{money(cents)}} · {{selected.length}} selected</h2>
       <p v-for="a in allocation" :key="a.source">{{a.method}} · {{a.original_ref||a.source}} · {{money(a.amount)}}</p>
       <p v-if="cents && !valid" role="alert">Check the refund amount against the remaining balance. Adjustments must leave a positive value.</p>
      </div>
@@ -66,8 +68,9 @@
    <p v-if="!data.credits.length && !data.legacy.length">No credits recorded.</p>
    <p v-for="r in data.legacy" :key="r.id"><NuxtLink class="underline" :to="'/admin/accounting/credit-note?id='+r.id">Previous credit #{{r.id}}</NuxtLink> · {{money(r.amount*100)}} · {{r.stripe_refund_id}}</p>
    <article v-for="c in data.credits" :key="c.id" class="space-y-2 border-t py-3">
-    <b>{{c.kind==='return'?'Return × '+c.qty:'Price adjustment'}} · {{money(c.cents)}} · {{description(c.line_id)}}</b>
-    <p>{{formatSalesDate(c.created_at)}} · {{c.reason}} · {{c.posted_at?'Posted':'Pending'}} {{c.restock?'· Return to stock':''}}</p>
+    <b>CN-{{c.number}} · {{money(c.cents)}}</b>
+    <p v-for="item in c.credit_items" :key="item.line_id">{{description(item.line_id)}} · {{item.kind==='return'?'Return × '+item.qty:'Price adjustment'}} · {{money(item.cents)}} {{item.restock?'· Restock':''}}</p>
+    <p>{{formatSalesDate(c.created_at)}} · {{c.reason}} · {{c.posted_at?'Posted':'Pending'}}</p>
     <div v-for="p in c.product_credit_parts" :key="p.id" class="break-words text-sm">
      <StripeRefundStatus v-if="p.method==='Stripe'" :part="p" :number="'CN-'+c.number" :requested="c.created_at" :posted="c.posted_at"/>
      <span v-else>{{p.method}} · {{money(p.cents)}} · Original {{p.original_ref||p.source}} · {{p.confirmation||'Awaiting confirmation'}}</span>
@@ -76,7 +79,13 @@
       <button :disabled="busy || !refs[p.id]">Confirm {{p.method}} refund</button>
      </form>
     </div>
-    <button v-if="needsCard(c)" :disabled="busy" @click="retry(c)">Check or retry same Stripe refund</button>
+    <div v-if="needsCard(c)" class="flex flex-wrap gap-2">
+     <button :disabled="busy" @click="send({action:'check',id:c.id},'Check Stripe for an existing refund without creating another?')">Check Stripe status</button>
+     <button v-if="canClose(c)" :disabled="busy" @click="send({action:'close',id:c.id},'Verify the unsuccessful refund with Stripe and release the reserved balance? This does not send a refund.')">Close failed request</button>
+     <button v-else-if="c.product_credit_parts.some((p:any)=>p.method==='Stripe'&&!p.confirmation&&!p.stripe_reference)" :disabled="busy" @click="retry(c)">Retry same request</button>
+    </div>
+    <p v-if="c.email_state==='simulated'">PDF email simulated in sandbox outbox</p>
+    <button v-if="['failed','queued'].includes(c.email_state)" :disabled="busy" @click="send({action:'email',id:c.id},'Retry the PDF email in the sandbox outbox?')">Retry PDF email</button>
     <NuxtLink v-if="c.posted_at" class="font-bold text-blue-700 underline" :to="'/admin/accounting/credit-note?credit='+c.id">View credit note CN-{{c.number}}</NuxtLink>
    </article>
   </section>
@@ -94,29 +103,45 @@ import {formatSalesDate} from '~~/shared/utils/formatSalesDate'
 definePageMeta({key:route=>route.fullPath,layout:'admin',middleware:['admin','superadmin']})
 const {adminFetch}=useAdminFetch(),dialog=useAppDialog()
 const route=useRoute(),term=ref(''),notes=ref<any[]>([])
-const matches=computed(()=>notes.value.filter(c=>[c.number,c.invoice_number,c.customer_name,c.kind].join(' ').toLowerCase().includes(term.value.toLowerCase())))
-const search=ref(String(route.query.invoice||'')),busy=ref(false),message=ref(''),data=ref<any>(null),lineId=ref(0),kind=ref('return'),qty=ref(1)
-const amount=ref<string|number>(''),unit=ref('aud'),reason=ref(''),restock=ref(false),refs=ref<Record<string,string>>({}),stripeRows=ref<any[]>([])
+const filters=['All','Pending','Needs review','PDF issues','Closed']
+const filter=ref('All')
+function fits(c:any,opt:string){
+ if(opt==='Closed')return c.closed
+ if(opt==='Pending')return !c.closed&&!c.posted&&c.state!=='Needs review'
+ if(opt==='PDF issues')return ['queued','failed'].includes(c.email)
+ return opt==='All'||c.state===opt
+}
+const matches=computed(()=>notes.value.filter(c=>fits(c,filter.value)&&[c.number,c.invoice_number,c.customer_name,c.kind].join(' ').toLowerCase().includes(term.value.toLowerCase())))
+const search=ref(String(route.query.invoice||'')),busy=ref(false),message=ref(''),data=ref<any>(null)
+const rows=ref<any[]>([]),reason=ref(''),refs=ref<Record<string,string>>({}),stripeRows=ref<any[]>([])
 const base='/api/admin/accounting/refunds'
 const money=(c:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(c/100)
-const line=computed(()=>data.value?.lines.find((l:any)=>l.line_id===lineId.value))
 const description=(id:number)=>data.value.lines.find((l:any)=>l.line_id===id)?.description
 const pending=computed(()=>data.value.credits.some((c:any)=>!c.posted_at))
 const needsCard=(c:any)=>c.product_credit_parts.some((p:any)=>p.method==='Stripe'&&!p.confirmation)
+const canClose=(c:any)=>c.product_credit_parts.every((p:any)=>p.method==='Invoice balance'||(!p.confirmation&&(p.method!=='Stripe'||['failed','canceled'].includes(p.stripe_state))))
 const used=computed(()=>data.value.credits.reduce((n:number,c:any)=>n+c.cents,0)+data.value.legacy.reduce((n:number,r:any)=>n+Math.round(r.amount*100),0))
 const available=computed(()=>Math.max(0,Math.round(data.value.invoice.total*100)-used.value+data.value.credits.filter((c:any)=>c.posted_at).reduce((n:number,c:any)=>n+c.product_credit_parts.filter((p:any)=>p.method==="Invoice balance").reduce((a:number,p:any)=>a+p.cents,0),0)))
-const cents=computed(()=>kind.value==='return'?Math.round(line.value.remaining*qty.value/line.value.units):
- unit.value==='pct'?Math.round(line.value.remaining*Math.round(Number(amount.value)*100)/10000):Math.round(Number(amount.value)*100))
-const valid=computed(()=>cents.value>0 && cents.value<=available.value && (kind.value==='return'?qty.value<=line.value.units && Number.isInteger(qty.value):cents.value<line.value.remaining))
+const selected=computed(()=>rows.value.filter(r=>r.selected))
+function lineCents(r:any){
+ return r.kind==='return'?Math.round(r.remaining*r.qty/r.units):
+  r.unit==='pct'?Math.round(r.remaining*Math.round(Number(r.amount)*100)/10000):Math.round(Number(r.amount)*100)
+}
+const cents=computed(()=>selected.value.reduce((n,r)=>n+lineCents(r),0))
+const valid=computed(()=>cents.value>0&&cents.value<=available.value&&selected.value.every(r=>lineCents(r)>0&&
+ (r.kind==='return'?Number.isInteger(r.qty)&&r.qty>0&&r.qty<=r.units:lineCents(r)<r.remaining)))
 const allocation=computed(()=>{
  let left=cents.value
  return data.value.sources.map((s:any)=>{const amount=Math.min(left,s.available);left-=amount;return {...s,amount}}).filter((p:any)=>p.amount>0)
 })
-function reset(){qty.value=1;amount.value='';restock.value=false;reason.value=''}
+function reset(){reason.value='';rows.value=[]}
+function setLines(d:any){
+ rows.value=d.lines.filter((l:any)=>l.remaining>0&&l.units>0).map((l:any)=>({...l,selected:false,kind:'return',qty:1,unit:'aud',amount:'',restock:false}))
+}
 async function refresh(){
  data.value=null;stripeRows.value=[];reset()
  const d:any=await adminFetch(base+'?sale='+encodeURIComponent(search.value))
- lineId.value=d.lines.find((l:any)=>l.remaining>0&&l.units>0)?.line_id||0
+ setLines(d)
  data.value=d
 }
 async function lookup(){
@@ -135,9 +160,8 @@ async function checkProgress(){
   const next:any=await adminFetch(base+'?sale='+encodeURIComponent(search.value))
   if(data.value!==before || busy.value)return
   if(!next.credits.some(needsCard)){
-    message.value=next.credits.some((c:any)=>!c.posted_at)?'Stripe confirmed. Check the remaining payment methods.':'Stripe refund confirmed and credit posted.'
-    lineId.value=next.lines.find((l:any)=>l.remaining>0&&l.units>0)?.line_id||0
-    reset()
+    message.value=next.credits.length<before.credits.length?'Request closed.':next.credits.some((c:any)=>!c.posted_at)?'Stripe confirmed. Check the remaining payment methods.':'Stripe refund confirmed and credit posted.'
+    reset();setLines(next)
   }
   data.value=next
  }catch{if(!busy.value)message.value='Unable to refresh Stripe status. Check again before retrying.'}
@@ -156,6 +180,7 @@ async function send(body:any,prompt:string){
   if(processing.value){await nextTick();document.getElementById('stripe-progress')?.scrollIntoView({block:'center'})}
   const result:any=await adminFetch(base,{method:'POST',body})
   message.value=processing.value && result.status==='posted'?'Stripe refund confirmed and credit posted.':'Credit status — '+result.status
+  if(result.email==='failed')message.value='Credit posted. PDF email failed. Check the invoice email address and retry.'
   await refresh()
  }catch(e:any){
   message.value=(e.data?.statusMessage||'Outcome uncertain.')+' Check history before retrying.'
@@ -165,8 +190,10 @@ async function send(body:any,prompt:string){
 function submit(){
  if(!valid.value||!reason.value)return
  const sources=allocation.value.map((a:any)=>money(a.amount)+' via '+a.method).join(', ')
- return send({action:'reserve',id:crypto.randomUUID(),invoice:data.value.invoice.id,line:lineId.value,kind:kind.value,qty:kind.value==='return'?qty.value:0,cents:cents.value,restock:restock.value,reason:reason.value},
-  (kind.value==='return'?'Return '+qty.value+' × ':'Reduce price for ')+line.value.description+' — '+sources+'. '+(restock.value?'Restock after confirmation. ':'Stock unchanged. ')+'Invoice balances update automatically. Confirm manual refunds only after payment.')
+ const items=selected.value.map(r=>({line_id:r.line_id,qty:r.kind==='return'?r.qty:0,kind:r.kind,cents:lineCents(r),restock:r.kind==='return'&&r.restock}))
+ const summary=selected.value.map((r,n)=>r.description+' · '+(r.kind==='return'?'Return × '+r.qty:'Adjustment')+' · '+money(items[n].cents)+(items[n].restock?' · Restock':'')).join('\n')
+ return send({action:'reserve',id:crypto.randomUUID(),invoice:data.value.invoice.id,items,reason:reason.value},
+  summary+'\nTotal '+money(cents.value)+' — '+sources+'. Stripe is automatic. Confirm manual refunds after payment. The PDF goes to the sandbox outbox.')
 }
 function confirmManual(c:any,p:any){
  return send({action:'confirm',id:c.id,part:p.id,reference:refs.value[p.id],completed:true},'Confirm you already returned '+money(p.cents)+' via the original '+p.method+' payment. This only records the refund.')

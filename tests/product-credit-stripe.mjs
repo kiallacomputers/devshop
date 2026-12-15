@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {stripTypeScriptTypes} from 'node:module'
 const code=p=>stripTypeScriptTypes(readFileSync(p,'utf8').replace(/^import .*$/gm,'').replaceAll('export async','async').replaceAll('export function','function').replace('export default','const handler=').replace('const {default:Stripe}=await import(\'stripe\')','const Stripe=mockStripe'))
 const fn=new Function('mockStripe','getAdminSupabase','requireSuperAdmin','process',`
+ const deliverForPart=async part=>{if(part!=='part1')throw Error('Incorrect credit email')}
  const createError=e=>new Error(e.statusMessage),defineEventHandler=f=>f,readBody=e=>e,setHeader=()=>{}
  ${code('server/utils/stripeRefundAccounting.ts')}
  ${code('server/utils/productCredit.ts')}
@@ -28,6 +29,8 @@ const {cardRefund,handler}=fn(function(){return stripe},()=>({from,rpc:async(nam
 await assert.rejects(handler({}),/denied/);admin=true
 await assert.rejects(handler({id:'a'.repeat(36),method:'Cash',action:'reserve'}),/Invalid/)
 const now=new Date().toISOString()
+await assert.rejects(cardRefund(part,now,true),/No matching/)
+assert.equal(calls,0)
 await assert.rejects(cardRefund({...part,original_ref:'pi_different'},now),/mismatch/)
 await assert.rejects(cardRefund({...part,session_id:'cs_live_123'},now),/Test payment/)
 await cardRefund(part,now);await cardRefund(part,now);assert.equal(calls,1);assert.equal(confirmed,2)

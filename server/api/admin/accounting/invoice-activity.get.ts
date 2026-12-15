@@ -11,7 +11,7 @@ export default defineEventHandler(async event=>{
  if(detail){
    const {data:credits,error:progressError}=await getAdminSupabase().from('product_credits')
     .select('id,number,created_at,posted_at,product_credit_parts!inner(method,cents,confirmation,confirmed_at,stripe_state,stripe_reference,stripe_updated_at)')
-    .eq('invoice_id',detail).eq('product_credit_parts.method','Stripe').order('created_at',{ascending:false})
+    .eq('invoice_id',detail).is('closed_at',null).eq('product_credit_parts.method','Stripe').order('created_at',{ascending:false})
    if(!progressError)return {...data,stripeCredits:credits}
  }
  return data
