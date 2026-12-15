@@ -29,18 +29,28 @@ assert.equal(raw.slice(Number(raw.match(/startxref\n(\d+)/)[1]),Number(raw.match
 for(const terms of [7,14,30]){
  const [a,b,c]=terms===30?[30,60,90]:[7,14,30]
  const today='2026-12-29'
- for(const [days,index] of [[-1,0],[0,0],[1,1],[a-1,1],[a,2],[b-1,2],[b,3],[c-1,3],[c,4],[365,4]]){
-   const due_date=new Date(Date.parse(today)-days*86400000).toISOString().slice(0,10)
-   const x=docs.statementData([{...invoice,due_date},paid],today,false,terms)
-   assert.equal(x.lines[0].late,Math.max(0,days))
+ for(const [days,index] of [[-1,0],[0,0],[1,0],[a-1,0],[a,1],[b-1,1],[b,2],[c-1,2],[c,3],[365,3]]){
+   const invoice_date=new Date(Date.parse(today)-days*86400000).toISOString().slice(0,10)
+   const due_date=new Date(Date.parse(invoice_date)+terms*86400000).toISOString().slice(0,10)
+   const x=docs.statementData([{...invoice,invoice_date,due_date},paid],today,false,terms)
+   assert.equal(x.lines[0].late,Math.max(0,days-terms))
+   assert.equal(x.ageing.length,4)
    assert.equal(x.ageing[index].value,'$110.00')
    assert.equal(x.ageing.filter(z=>z.value!=='$0.00').length,1)
-   assert.equal(x.overdue,days>0?'$110.00':'$0.00')
+   assert.equal(x.overdue,days>terms?'$110.00':'$0.00')
    assert(docs.statementEmail(x).includes(c+' Days+'))
    assert(docs.statementPdf(x).toString('latin1').includes(c+' Days+'))
  }
 }
-assert.equal(data([{...invoice,due_date:null}]).ageing.at(-1).label,'No due date')
+assert.equal(data([{...invoice,due_date:null}]).ageing[2].value,'$110.00')
+const sample=docs.statementData([['12',120],['11',250],['10',180],['09',350]].map(([month,total])=>{
+ const invoice_date='2026-'+month+'-10'
+ const due_date=new Date(Date.parse(invoice_date)+30*86400000).toISOString().slice(0,10)
+ return {...invoice,invoice_date,due_date,total,paid_amount:0,credits:[],receipts:[]}
+}),'2026-12-16',false,30)
+assert.deepEqual(sample.ageing.map(b=>b.value),['$120.00','$250.00','$180.00','$350.00'])
+assert.equal(sample.overdue,'$780.00')
+assert.equal(sample.balance,'$900.00')
 let rows=[invoice],mail,saved=null
 const handler=new Function('deps','const {'+['createHash','requireSuperAdmin','assertRefundSandbox','getAdminSupabase','setHeader','readBody','createError','statementData','statementPdf','statementEmail','COMPANY_LOGO_JPEG_BASE64','sendDomainEmail','sendApprovedInvoice','defineEventHandler','process'].join(',')+'}=deps;return '+code('server/api/admin/accounting/statement.post.ts').trim())({
  ...docs,createHash,requireSuperAdmin:()=>({id:'admin'}),assertRefundSandbox:()=>{},setHeader:()=>{},readBody:b=>b,

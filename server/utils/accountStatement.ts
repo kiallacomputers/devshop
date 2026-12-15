@@ -17,11 +17,10 @@ export function statementData(records:any[],today:string,openOnly:boolean,terms=
   const [first,second,lastDay]=thresholds
   const bands=[
     {label:'Current',start:0},
-    {label:'1–'+(first-1)+' Days',start:1},
     {label:first+' Days',start:first},
     {label:second+' Days',start:second},
     {label:lastDay+' Days+',start:lastDay}
-  ].map(b=>({...b,total:0}))
+  ].map(b=>({...b,total:0,late:false}))
   let balance=0,overdue=0,undated=0
   const lines=rows.map(i=>{
     const paid=cents(i.paid_amount),due=cents(i.total)-paid
@@ -29,10 +28,12 @@ export function statementData(records:any[],today:string,openOnly:boolean,terms=
     const dated=Number.isFinite(Date.parse(i.due_date))
     const late=due>0&&dated?Math.max(0,(Date.parse(today)-Date.parse(i.due_date))/86400000):0
     if(late>0)overdue+=due
-    if(!dated)undated+=due
+    const age=(Date.parse(today)-Date.parse(i.invoice_date))/86400000
+    if(!Number.isFinite(age))undated+=due
     else{
-      const index=late>=lastDay?4:late>=second?3:late>=first?2:late>0?1:0
+      const index=age>=lastDay?3:age>=second?2:age>=first?1:0
       bands[index].total+=due
+      if(late>0)bands[index].late=true
     }
     const details:string[]=[]
     let receipts=0,offset=0
@@ -51,9 +52,9 @@ export function statementData(records:any[],today:string,openOnly:boolean,terms=
     return {late,number:i.invoice_number,issued:formatSalesDate(i.invoice_date),due:formatSalesDate(i.due_date,'-'),
       invoiced:amount(cents(i.total)+offset),paid:amount(paid),balance:amount(due),details}
   })
-  if(undated)bands.push({label:'No due date',start:-1,total:undated})
+  if(undated)bands.push({label:'No issue date',start:-1,total:undated,late:false})
   const ageing=bands.map(b=>({label:b.label,value:amount(b.total),
-    color:b.total&&b.start>0?(b.start>=lastDay?'#b91c1c':'#92400e'):'#17243a'}))
+    color:b.total&&b.late?(b.start>=lastDay?'#b91c1c':'#92400e'):'#17243a'}))
   return {ageing,terms,name:last.customer_name||'Customer',email:valid?email:'',date:formatSalesDate(today),
     scope:openOnly?'Outstanding invoices':'Full account history',balance:amount(balance),overdue:amount(overdue),lines,
     filename:(openOnly?'Outstanding-Statement-':'Account-Statement-')+formatSalesDate(today)+'.pdf'}
@@ -102,7 +103,7 @@ export function statementPdf(doc:Statement){
     y-=8
   }
   if(y<214)start()
-  rule();y-=19;text(48,y,'BALANCE BY DAYS OVERDUE',9,true);y-=17
+  rule();y-=19;text(48,y,'AGED BALANCE BY INVOICE DATE',9,true);y-=17
   const width=499/doc.ageing.length
   doc.ageing.forEach((band,i)=>{
     const x=Math.round(48+i*width)
@@ -123,7 +124,7 @@ export function statementEmail(doc:Statement){
   return '<div style="background:#edf3f8;padding:24px;font:15px Arial,sans-serif;color:#152d48"><div style="max-width:560px;margin:auto;background:white;padding:24px">'+
     '<strong style="color:#1954ac">KIALLA COMPUTERS</strong><h2>Account statement</h2><p>Hi '+escapeHtml(doc.name)+',</p>'+
     '<p>Your statement as at '+doc.date+' is attached as a PDF.</p><p>'+doc.scope+'</p>'+
-    '<strong>Balance by days overdue</strong><table style="width:100%">'+doc.ageing.map(b=>'<tr><td>'+b.label+'</td><td align="right" style="color:'+b.color+'">'+b.value+'</td></tr>').join('')+'</table>'+
+    '<strong>Aged balance by invoice date</strong><table style="width:100%">'+doc.ageing.map(b=>'<tr><td>'+b.label+'</td><td align="right" style="color:'+b.color+'">'+b.value+'</td></tr>').join('')+'</table>'+
     '<p>Overdue &nbsp; '+doc.overdue+'</p><p><strong>Balance (AUD) &nbsp; '+doc.balance+'</strong></p>'+
     '<p>If you have any questions, please reply to this email.</p><p>Kialla Computers</p></div></div>'
 }

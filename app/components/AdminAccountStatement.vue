@@ -43,7 +43,7 @@
    </table>
    </div>
    <section class="age-summary">
-    <h3 class="mb-3 text-xs font-black uppercase">Balance by days overdue</h3>
+    <h3 class="mb-3 text-xs font-black uppercase">Aged balance by invoice date</h3>
     <dl class="flex flex-wrap gap-y-3">
      <div v-for="band in doc.ageing" :key="band.label" class="flex-1 pr-2">
       <dt class="whitespace-nowrap text-xs">{{band.label}}</dt>
