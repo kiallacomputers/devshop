@@ -12,6 +12,10 @@
    <span class="text-right">{{c.kind}} · {{money(c.amount*100)}}<br><strong class="text-blue-700">{{c.posted?'View / print':'Review pending credit'}}</strong></span>
   </NuxtLink>
  </section>
+ <div id="stripe-progress" v-if="processing" role="status" class="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
+  <span class="h-5 w-5 shrink-0 rounded-full border-2 border-blue-700 border-r-transparent motion-safe:animate-spin"></span>
+  <strong>{{processing}}</strong>
+ </div>
  <p v-if="message" role="status" class="rounded-lg bg-amber-50 p-3 text-amber-950">{{message}}</p>
  <template v-if="data">
   <section>
@@ -65,7 +69,8 @@
     <b>{{c.kind==='return'?'Return × '+c.qty:'Price adjustment'}} · {{money(c.cents)}} · {{description(c.line_id)}}</b>
     <p>{{formatSalesDate(c.created_at)}} · {{c.reason}} · {{c.posted_at?'Posted':'Pending'}} {{c.restock?'· Return to stock':''}}</p>
     <div v-for="p in c.product_credit_parts" :key="p.id" class="break-words text-sm">
-     {{p.method}} · {{money(p.cents)}} · Original {{p.original_ref||p.source}} · {{p.confirmation||'Awaiting confirmation'}}
+     <StripeRefundStatus v-if="p.method==='Stripe'" :part="p" :number="'CN-'+c.number" :requested="c.created_at" :posted="c.posted_at"/>
+     <span v-else>{{p.method}} · {{money(p.cents)}} · Original {{p.original_ref||p.source}} · {{p.confirmation||'Awaiting confirmation'}}</span>
      <form v-if="!p.confirmation && p.method!=='Stripe' && !needsCard(c)" class="mt-2 flex flex-wrap items-end gap-2" @submit.prevent="confirmManual(c,p)">
       <label>Original-method refund reference<input required maxlength="150" v-model.trim="refs[p.id]" :disabled="busy"></label>
       <button :disabled="busy || !refs[p.id]">Confirm {{p.method}} refund</button>
@@ -119,19 +124,43 @@ async function lookup(){
  busy.value=true;message.value=''
  try{await refresh()}catch(e:any){message.value=e.data?.statusMessage||'Unable to load this sale.'}finally{busy.value=false}
 }
+const processing=ref('')
+let progressTimer:ReturnType<typeof setInterval>
+let checking=false
+async function checkProgress(){
+ if(checking || document.hidden || busy.value || !data.value?.credits.some(needsCard))return
+ const before=data.value
+ checking=true
+ try{
+  const next:any=await adminFetch(base+'?sale='+encodeURIComponent(search.value))
+  if(data.value!==before || busy.value)return
+  if(!next.credits.some(needsCard)){
+    message.value=next.credits.some((c:any)=>!c.posted_at)?'Stripe confirmed. Check the remaining payment methods.':'Stripe refund confirmed and credit posted.'
+    lineId.value=next.lines.find((l:any)=>l.remaining>0&&l.units>0)?.line_id||0
+    reset()
+  }
+  data.value=next
+ }catch{if(!busy.value)message.value='Unable to refresh Stripe status. Check again before retrying.'}
+ finally{checking=false}
+}
+onMounted(()=>{progressTimer=setInterval(checkProgress,5000)})
+onBeforeUnmount(()=>clearInterval(progressTimer))
 async function send(body:any,prompt:string){
  if(busy.value)return
  busy.value=true
  try{
   if(!await dialog.confirm(prompt,{title:'Confirm sandbox credit',confirmText:'Confirm credit'}))return
-  message.value='Processing…'
+  const card=body.action==='reserve'?allocation.value.find((a:any)=>a.method==='Stripe'):null
+  processing.value=card?'Processing '+money(card.amount)+' Stripe refund to the original payment…':body.action==='retry'?'Checking the original Stripe refund…':''
+  message.value=processing.value?'':'Processing…'
+  if(processing.value){await nextTick();document.getElementById('stripe-progress')?.scrollIntoView({block:'center'})}
   const result:any=await adminFetch(base,{method:'POST',body})
-  message.value='Credit status — '+result.status
+  message.value=processing.value && result.status==='posted'?'Stripe refund confirmed and credit posted.':'Credit status — '+result.status
   await refresh()
  }catch(e:any){
   message.value=(e.data?.statusMessage||'Outcome uncertain.')+' Check history before retrying.'
   try{await refresh()}catch{data.value=null}
- }finally{busy.value=false}
+ }finally{processing.value='';busy.value=false}
 }
 function submit(){
  if(!valid.value||!reason.value)return

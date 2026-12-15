@@ -2,6 +2,9 @@
 <main class="mx-auto max-w-[850px] p-6">
 <div class="print:hidden mb-5 flex items-center gap-4"><NuxtLink to="/admin/accounting/refunds" class="rounded-lg border px-4 py-2 font-semibold">Back to credit notes</NuxtLink><button v-if="note" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="printNote">Print / Save PDF</button></div>
 <p v-if="error" role="alert">{{error}}</p><p v-else-if="!note">Loading…</p>
+<template v-if="note?.parts">
+ <StripeRefundStatus v-for="part in note.parts.filter((p:any)=>p.method==='Stripe')" :key="part.confirmation" :part="part" :number="note.number" :requested="note.created_at" :posted="note.posted_at"/>
+</template>
 <article v-if="note" id="credit-document" class="credit-paper">
 <header class="credit-header"><img :src="note.logo" alt="Kialla Computers logo"/><div class="company"><h1>KIALLA COMPUTERS</h1><p>Computer Sales, Service &amp; ICT Solutions</p></div><div class="doc-type">CREDIT NOTE<br/><small>SANDBOX DRAFT</small></div></header>
 <div class="metadata"><div><b>Credit note: {{note.number}}</b><p>Original invoice: {{note.invoice.invoice_number}}</p><p v-if="note.refund.order_id">Order: #{{note.refund.order_id}}</p></div><div>Date: {{formatDate(note.refund.refund_date)}}</div></div>

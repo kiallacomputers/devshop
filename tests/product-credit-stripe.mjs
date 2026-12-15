@@ -18,12 +18,25 @@ const stripe={checkout:{sessions:{retrieve:async()=>session,list:async()=>({data
  assert.equal(b.payment_intent,'pi_test');assert.equal(b.amount,100);assert.equal(k.idempotencyKey,'devkc-credit-part1')
  calls++;const r={...b,status:'succeeded',currency:'aud',id:'re_123'};refunds.push(r);return r}}}
 let admin=false
-const {cardRefund,handler}=fn(function(){return stripe},()=>({rpc:async(name,b)=>{assert.equal(name,'confirm_product_credit');assert.equal(b.p_session,session.id);confirmed++;return {data:true}}}),async()=>{if(!admin)throw Error('denied');return {id:'user'}},{env:{SUPABASE_URL:'https://jwnpjwgjmufxipttjqdp.supabase.co',STRIPE_SECRET_KEY:'sk_test_mock'}})
+const states=[]
+const from=name=>({update:values=>{
+ assert.equal(name,'product_credit_parts')
+ states.push(values.stripe_state)
+ return {eq(){return this},is(){return this},or(){return this}}
+}})
+const {cardRefund,handler}=fn(function(){return stripe},()=>({from,rpc:async(name,b)=>{assert.equal(name,'confirm_product_credit');assert.equal(b.p_session,session.id);confirmed++;return {data:true}}}),async()=>{if(!admin)throw Error('denied');return {id:'user'}},{env:{SUPABASE_URL:'https://jwnpjwgjmufxipttjqdp.supabase.co',STRIPE_SECRET_KEY:'sk_test_mock'}})
 await assert.rejects(handler({}),/denied/);admin=true
 await assert.rejects(handler({id:'a'.repeat(36),method:'Cash',action:'reserve'}),/Invalid/)
 const now=new Date().toISOString()
 await assert.rejects(cardRefund({...part,original_ref:'pi_different'},now),/mismatch/)
 await assert.rejects(cardRefund({...part,session_id:'cs_live_123'},now),/Test payment/)
 await cardRefund(part,now);await cardRefund(part,now);assert.equal(calls,1);assert.equal(confirmed,2)
+assert.deepEqual(states,['submitting','succeeded','succeeded'])
+for(const status of ['pending','requires_action','canceled']){
+ refunds[0].status=status
+ assert.equal(await cardRefund(part,now),status)
+ assert.equal(states.at(-1),status)
+}
 refunds[0].status='failed';assert.equal(await cardRefund(part,now),'failed');assert.equal(confirmed,2)
+assert.equal(states.at(-1),'failed');assert.equal(calls,1)
 console.log('Refund source, access, retry and failure checks passed')

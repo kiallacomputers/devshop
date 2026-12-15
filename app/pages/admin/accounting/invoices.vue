@@ -259,6 +259,9 @@
             <section v-if="isSuperAdmin && ['issued','paid'].includes(selectedInvoice.status)" class="mb-4 rounded-xl border bg-slate-50 p-4">
               <div class="flex items-center justify-between"><strong>Credit history</strong>
               <NuxtLink class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white" :to="{path:'/admin/accounting/refunds',query:{invoice:selectedInvoice.invoice_number}}">{{creditRows.some(c=>!c.posted) ? 'Review pending credit' : 'Apply Credit'}}</NuxtLink></div>
+              <template v-for="credit in stripeCredits" :key="credit.number">
+                <StripeRefundStatus v-for="(part,idx) in credit.product_credit_parts" :key="idx" :part="part" :number="'CN-'+credit.number" :requested="credit.created_at" :posted="credit.posted_at"/>
+              </template>
               <NuxtLink v-for="c in creditRows" :key="c.url" :to="c.url" class="mt-2 block text-sm font-bold text-blue-700 underline">{{c.number}} · {{c.kind}} · {{money(c.amount)}} · {{c.posted?'Posted':'Pending'}}</NuxtLink>
             </section>
             <div class="grid gap-3 sm:grid-cols-4">
@@ -622,6 +625,7 @@ function clearFilters() {
   dateTo.value = ''
 }
 
+const stripeCredits=ref<any[]>([])
 const visitStats=ref<Record<string,any>>({}),activityEvents=ref<any[]>([])
 const activityReady=ref(false),activityError=ref(false)
 const currentVisit=computed(()=>visitStats.value[selectedInvoice.value?.id])
@@ -638,11 +642,21 @@ async function updateActivity(){
    if(version!==activityVersion || id!==selectedInvoice.value?.id)return
    visitStats.value=snapshot.summary
    activityEvents.value=snapshot.events
+   if(snapshot.stripeCredits){
+     stripeCredits.value=snapshot.stripeCredits
+     for(const credit of stripeCredits.value){
+       const row=creditRows.value.find(c=>c.number==='CN-'+credit.number)
+       if(row && credit.posted_at && !row.posted){
+         row.posted=true
+         row.url='/admin/accounting/credit-note?credit='+credit.id
+       }
+     }
+   }
    activityError.value=false
    activityReady.value=true
  }catch{if(version===activityVersion)activityError.value=true}
 }
-watch(()=>selectedInvoice.value?.id,()=>{activityEvents.value=[];void updateActivity()})
+watch(()=>selectedInvoice.value?.id,()=>{stripeCredits.value=[];activityEvents.value=[];void updateActivity()})
 const creditRows=ref<any[]>([])
 async function openInvoice(i: any) {
   creditRows.value=[]

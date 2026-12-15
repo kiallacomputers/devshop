@@ -1,5 +1,5 @@
 import { getAdminSupabase } from "~~/server/utils/adminAuth"
-import { reconcileStripeRefund } from "~~/server/utils/stripeRefundAccounting"
+import { reconcileStripeRefund, reportStripeProgress } from "~~/server/utils/stripeRefundAccounting"
 
 export function assertRefundSandbox(){
  if (String(process.env.SUPABASE_URL||'').replace(/\/+$/,'')!=='https://jwnpjwgjmufxipttjqdp.supabase.co')
@@ -30,9 +30,11 @@ export async function cardRefund(part:any,created:string){
    if(Date.now()-Date.parse(created)>20*3600*1000)return stop('Check Stripe before retrying an expired request')
    const reserved=previous.filter(r=>!['failed','canceled'].includes(r.status||'')).reduce((s,r)=>s+r.amount,0)
    if(Math.max(reserved,charge.amount_refunded)+part.cents>intent.amount_received)return stop('Insufficient Stripe balance. Reconcile before retrying.')
+   await reportStripeProgress(part.id,session.id,part.cents,'submitting')
    refund=await stripe.refunds.create({payment_intent:pid,amount:part.cents,metadata:{credit_part:part.id}},
      {idempotencyKey:'devkc-credit-'+part.id})
  }
+ if(refund.amount===part.cents && refund.currency==='aud')await reportStripeProgress(part.id,session.id,part.cents,refund.status||'unknown',refund.id)
  if(refund.status!=='succeeded')return refund.status||'pending'
  await reconcileStripeRefund(stripe,refund.id)
  return 'confirmed'

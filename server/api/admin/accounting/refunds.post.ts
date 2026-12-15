@@ -1,6 +1,7 @@
 import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth"
 import {checked,assertRefundSandbox,cardRefund} from "~~/server/utils/productCredit"
 
+import {reportStripeProgress} from '~~/server/utils/stripeRefundAccounting'
 export default defineEventHandler(async event=>{
  const user:any=await requireSuperAdmin(event)
  assertRefundSandbox()
@@ -26,7 +27,10 @@ export default defineEventHandler(async event=>{
  }
  for(const part of credit.product_credit_parts){
    if(part.method!=='Stripe'||part.confirmation)continue
-   const status=await cardRefund(part,credit.created_at)
+   const status=await cardRefund(part,credit.created_at).catch(async error=>{
+     await reportStripeProgress(part.id,part.session_id,part.cents,'unknown')
+     throw error
+   })
    if(status!=='confirmed')return {status:'Stripe '+status+' — review before proceeding'}
  }
  return {status:credit.product_credit_parts.some((p:any)=>p.method!=='Stripe'&&!p.confirmation)?'manual confirmation required':'posted'}
