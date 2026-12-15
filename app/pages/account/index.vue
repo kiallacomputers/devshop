@@ -1,5 +1,11 @@
 <template>
-  <div class="kc-page">
+  <div v-if="!accountSession" class="kc-page py-16 text-center">
+    <h1 class="kc-title text-3xl">My Account</h1>
+    <p class="my-4 text-slate-600">Sign in to view your orders, quotes and saved addresses.</p>
+    <NuxtLink class="kc-btn-primary" to="/auth/signin?redirect=/account">Sign in</NuxtLink>
+    <NuxtLink class="kc-link mt-4 block" to="/">Continue shopping</NuxtLink>
+  </div>
+  <div v-else class="kc-page">
     <div class="mb-8">
       <p class="kc-eyebrow">Customer account</p>
       <h1 class="kc-title mt-1 text-3xl">My Account</h1>
@@ -506,7 +512,7 @@
 <script setup lang="ts">
 const dialog = useAppDialog();
 useSeoMeta({ robots: "noindex, nofollow" });
-definePageMeta({ middleware: "auth" });
+const accountSession = useSupabaseUser();
 
 const supabase = useSupabaseClient();
 
@@ -895,5 +901,5 @@ function statusClass(status: string) {
   }
 }
 
-onMounted(loadAccount);
+onMounted(() => { if (accountSession.value) return loadAccount(); });
 </script>

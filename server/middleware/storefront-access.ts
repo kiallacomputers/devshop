@@ -3,10 +3,17 @@ import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { getRequestUser } from "~~/server/utils/requestUser";
 
 const publicPages = new Set([
+  "/", "/search", "/shoppingcart", "/account",
   "/auth/signin",
   "/auth/forgot-password",
   "/auth/reset-password",
   "/auth/confirm",
+]);
+
+// Only storefront reads and the read-only pricing calculation bypass the sandbox gate.
+const catalogueReads = new Set([
+  "/api/ads", "/api/storefront/categories", "/api/products/catalogue",
+  "/api/products/search", "/api/reviews/summary",
 ]);
 
 const publicPosts = new Set([
@@ -38,6 +45,13 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(event,"X-Robots-Tag","noindex, nofollow");
     return;
   }
+
+  if (isPageRequest && (
+    catalogueReads.has(path) ||
+    /^\/(?:product|category)\/[a-zA-Z0-9_.~-]+$/.test(path) ||
+    /^\/api\/(?:products\/\d+\/related|reviews\/\d+)$/.test(path)
+  )) return;
+  if (method === "POST" && path === "/api/pricing/quote") return;
 
   const user = await getRequestUser(event);
   const userId = user?.id || user?.sub;

@@ -63,6 +63,12 @@
         </div>
 
 
+        <section v-if="!checkoutUser" class="kc-panel ml-auto mt-6 max-w-md p-5">
+          <div class="mb-4 flex justify-between font-bold"><span>Subtotal</span><span>{{ currency(cart.total) }}</span></div>
+          <NuxtLink to="/auth/signin?redirect=/shoppingcart" class="kc-btn-primary w-full">Sign in to checkout</NuxtLink>
+          <NuxtLink to="/" class="kc-link mt-3 block text-center">Continue shopping</NuxtLink>
+        </section>
+        <template v-else>
         <!-- FULFILMENT METHOD -->
         <section class="mt-6 sm:mt-8 kc-panel p-4 sm:p-6">
           <h2 class="text-lg font-bold text-slate-900">How would you like to receive your order?</h2>
@@ -279,6 +285,7 @@
             {{ loading ? "Processing..." : fulfilmentMethod === "pickup" ? "Checkout - Store Pickup" : !selectedAddress ? "Choose Delivery Address" : quoting ? "Calculating Delivery..." : selectedRate ? "Checkout" : "Delivery Unavailable" }}
           </button>
         </div>
+        </template>
       </div>
     </main>
   </div>
@@ -287,7 +294,7 @@
 <script setup lang="ts">
 const dialog = useAppDialog();
 useSeoMeta({ robots: "noindex, nofollow" });
-definePageMeta({ middleware: ["auth"] });
+const checkoutUser = useSupabaseUser();
 
 type FreightRate = { code: string; name: string; price: number; free: boolean };
 type PickupOption = {
@@ -584,6 +591,7 @@ async function checkout() {
 
 onMounted(async () => {
   await refreshCustomerPrices();
+  if (!checkoutUser.value) return;
   try {
     const settings = await authenticatedFetch<{ processingFee: number }>("/api/account/checkout-settings");
     processingFee.value = Number(settings?.processingFee || 0);
