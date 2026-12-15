@@ -1,27 +1,24 @@
-import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
+import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth"
+import {checked,assertRefundSandbox} from "~~/server/utils/productCredit"
 export default defineEventHandler(async event=>{
- await requireSuperAdmin(event);setHeader(event,"Cache-Control","no-store");
- const id=Number(getQuery(event).order_id);
- if(!Number.isSafeInteger(id)||id<=0)throw createError({statusCode:400,statusMessage:"Invalid order number"});
- const key=String(process.env.STRIPE_SECRET_KEY||useRuntimeConfig().stripeSecretKey||"").trim();
- if(String(process.env.SUPABASE_URL||"").trim().replace(/\/+$/,"")!=="https://jwnpjwgjmufxipttjqdp.supabase.co"||!/^(sk|rk)_test_\S+$/.test(key))throw createError({statusCode:503,statusMessage:"Sandbox isolation check failed"});
- const db=getAdminSupabase();
- const {data:o,error}=await db.from("orders").select("id,total,status,stripe_session_id").eq("id",id).single();
- if(error||!o||o.status!=="paid"||!o.stripe_session_id?.startsWith("cs_test_"))throw createError({statusCode:404,statusMessage:"Eligible order not found"});
- const {data:i,error:ie}=await db.from("accounting_invoices").select("invoice_number,total,paid_amount,status").eq("order_id",id).single();
- if(ie||!i||i.status!=="paid")throw createError({statusCode:409,statusMessage:"Paid invoice unavailable"});
- const { default: Stripe } = await import("stripe");
- const stripe=new Stripe(key);
- const s=await stripe.checkout.sessions.retrieve(o.stripe_session_id);
- const pid=typeof s.payment_intent==="string"?s.payment_intent:s.payment_intent?.id;
- if(!pid||s.livemode!==false||s.currency!=="aud"||s.payment_status!=="paid"||s.amount_total!==Math.round(Number(o.total)*100))throw createError({statusCode:409,statusMessage:"Payment mismatch"});
- const p=await stripe.paymentIntents.retrieve(pid,{expand:["latest_charge"]});
- const c=p.latest_charge;
- if(p.livemode!==false||p.status!=="succeeded"||p.currency!=="aud"||p.amount_received!==s.amount_total||!c||typeof c==="string"||c.livemode!==false||!c.paid||!c.captured)throw createError({statusCode:409,statusMessage:"Payment unavailable"});
- const refunds=await stripe.refunds.list({payment_intent:pid,limit:100}).autoPagingToArray({limit:1000});
- if(refunds.length>=1000)throw createError({statusCode:409,statusMessage:"Refund history requires manual review"});
- const reserved=refunds.filter(r=>r.status!=="failed"&&r.status!=="canceled").reduce((n,r)=>n+r.amount,0);
- const {data:posted,error:pe}=await db.from("accounting_stripe_refunds").select("stripe_refund_id").eq("order_id",id);
- if(pe)throw createError({statusCode:503,statusMessage:"Accounting history unavailable"});
- return {order_id:id,invoice_number:i.invoice_number,paid_cents:p.amount_received,available_cents:Math.max(0,Math.min(p.amount_received,Math.round(Math.min(Number(i.total),Number(i.paid_amount))*100))-Math.max(reserved,c.amount_refunded)),refunds:refunds.map(r=>({id:r.id,amount_cents:r.amount,status:r.status,created:r.created,posted:posted?.some(x=>x.stripe_refund_id===r.id)}))};
-});
+ await requireSuperAdmin(event)
+ assertRefundSandbox()
+ setHeader(event,'Cache-Control','private, no-store')
+ const db=getAdminSupabase(), query=String(getQuery(event).sale||'').trim().toUpperCase().replace(/^#/,'')
+ if(!/^(?:INV-KC-)?\d{1,12}$/.test(query))throw createError({statusCode:400,statusMessage:'Enter an order or invoice number'})
+ const invoiceQuery=db.from('accounting_invoices').select('id,order_id,invoice_number,invoice_date,customer_name,status,total,paid_amount').eq('status','paid')
+ const {data:i,error}=await (query.startsWith('INV-')?invoiceQuery.eq('invoice_number',query):invoiceQuery.eq('order_id',Number(query))).maybeSingle()
+ if(error||!i) throw createError({statusCode:404,statusMessage:'Paid invoice not found'})
+ const [lines,sources,credits,legacy]=await Promise.all([
+   db.from('product_credit_lines').select('*').eq('invoice_id',i.id).order('line_id'),
+   db.from('product_credit_sources').select('*').eq('invoice_id',i.id).order('source'),
+   db.from('product_credits').select('*,product_credit_parts(*)').eq('invoice_id',i.id).order('created_at',{ascending:false}),
+   db.from('accounting_stripe_refunds').select('id,stripe_refund_id,amount,refund_date').eq('invoice_id',i.id)
+ ]).then(rows=>rows.map(checked))
+ sources.sort((a:any,b:any)=>Number(b.method==='Stripe')-Number(a.method==='Stripe'))
+ const prior=legacy.filter((r:any)=>!credits.some((c:any)=>c.product_credit_parts.some((p:any)=>p.confirmation===r.stripe_refund_id)))
+ const paid=Math.round(i.paid_amount*100)
+ const blocked=prior.length?'Previous refunds have no recorded product allocation. Reconcile before issuing another credit.':
+  sources.reduce((n:number,p:any)=>n+p.original_cents,0)!==paid||paid!==Math.round(i.total*100)?'Original payment records could not be verified.':''
+ return {invoice:i,lines,sources,credits,legacy:prior,blocked}
+})

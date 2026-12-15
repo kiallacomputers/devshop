@@ -14,6 +14,13 @@ export async function reconcileStripeRefund(stripe: Stripe, refundId: string) {
  const session = sessions.data[0]!;
  if (session.livemode !== false || session.payment_status !== "paid" || session.currency !== "aud" || !session.id.startsWith("cs_test_") || session.amount_total !== intent.amount_received) throw createError({statusCode:400,statusMessage:"Invalid sandbox refund checkout"});
  const db=getAdminSupabase();
+ const part=refund.metadata?.credit_part;
+ if(part){
+  if((refund as any).livemode===true||!session.id.startsWith('cs_test_'))throw createError({statusCode:409,statusMessage:'Invalid credit source'});
+  const {error}=await db.rpc('confirm_product_credit',{p_part:part,p_reference:refund.id,p_actor:null,p_session:session.id,p_cents:refund.amount});
+  if(error)throw createError({statusCode:503,statusMessage:'Credit requires reconciliation',cause:error});
+  return {received:true,refundRecorded:true};
+ }
  const {data:order,error}=await db.from("orders").select("id,total").eq("stripe_session_id",session.id).maybeSingle();
  if(error || !order) throw createError({statusCode:503,statusMessage:"Refund order not available"});
  if(Math.round(Number(order.total)*100)!==session.amount_total) throw createError({statusCode:409,statusMessage:"Refund order amount mismatch"});

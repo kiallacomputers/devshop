@@ -4,24 +4,25 @@
 <p v-if="error" role="alert">{{error}}</p><p v-else-if="!note">Loading…</p>
 <article v-if="note" id="credit-document" class="credit-paper">
 <header class="credit-header"><img :src="note.logo" alt="Kialla Computers logo"/><div class="company"><h1>KIALLA COMPUTERS</h1><p>Computer Sales, Service &amp; ICT Solutions</p></div><div class="doc-type">CREDIT NOTE<br/><small>SANDBOX DRAFT</small></div></header>
-<div class="metadata"><div><b>Credit note: {{note.number}}</b><p>Original invoice: {{note.invoice.invoice_number}}</p><p>Order: #{{note.refund.order_id}}</p></div><div>Date: {{formatDate(note.refund.refund_date)}}</div></div>
+<div class="metadata"><div><b>Credit note: {{note.number}}</b><p>Original invoice: {{note.invoice.invoice_number}}</p><p v-if="note.refund.order_id">Order: #{{note.refund.order_id}}</p></div><div>Date: {{formatDate(note.refund.refund_date)}}</div></div>
 <section class="customer"><h2>CREDIT TO</h2><p>{{note.invoice.customer_name || 'Customer'}}</p></section>
-<section class="customer"><h2>REFUND DETAILS</h2><p>Payment method: Stripe</p><p class="reference">Refund reference: {{note.refund.stripe_refund_id}}</p></section>
-<table class="credit-table"><thead><tr><th>DESCRIPTION</th><th>AMOUNT (AUD)</th></tr></thead><tbody><tr><td>Payment refund against {{note.invoice.invoice_number}}</td><td>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr></tbody></table>
+<section class="customer"><h2>REFUND DETAILS</h2><template v-if="note.parts"><p class="reference" v-for="part in note.parts" :key="part.confirmation">{{part.method}} · {{money(part.cents/100)}} · {{part.confirmation}}</p></template><template v-else><p>Payment method: Stripe</p><p class="reference">Refund reference: {{note.refund.stripe_refund_id}}</p></template></section>
+<table class="credit-table"><thead><tr><th>DESCRIPTION</th><th>AMOUNT (AUD)</th></tr></thead><tbody><tr><td>{{note.description || ('Payment refund against '+note.invoice.invoice_number)}}</td><td>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</td></tr></tbody></table>
 <div class="totals"><div><span>Subtotal (excl. GST)</span><span>{{money(Number(note.refund.amount)-Number(note.refund.gst_amount))}}</span></div><div><span>GST adjustment</span><span>{{money(note.refund.gst_amount)}}</span></div><div class="total"><span>TOTAL CREDIT</span><span>{{money(note.refund.amount)}}</span></div></div>
-<footer><p>Thank you for choosing Kialla Computers.</p><p>Please retain this credit note with your original invoice.</p><p class="draft">Sandbox draft only — not a tax adjustment note. Financial refund only; no stock return implied.</p></footer>
+<footer><p>Thank you for choosing Kialla Computers.</p><p>Please retain this credit note with your original invoice.</p><p class="draft">Sandbox draft only — not a tax adjustment note. {{note.restock?'Returned to stock.':'Stock unchanged.'}}</p></footer>
 </article>
 <section v-if="note" class="print:hidden mt-5 rounded border p-4"><button class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" @click="preview">Preview customer notification</button><div v-if="notification" class="mt-3"><b>{{notification.subject}}</b><pre class="whitespace-pre-wrap font-sans">{{notification.body}}</pre></div></section>
 </main></template>
 <script setup lang="ts">
+import {formatSalesDate} from "~~/shared/utils/formatSalesDate"
 definePageMeta({layout:"admin",middleware:["admin","superadmin"]});
 const {adminFetch}=useAdminFetch();const route=useRoute();const note=ref<any>(null),error=ref("");
 const money=(v:any)=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(Number(v));
 const notification=ref<any>(null);
-async function preview(){try{notification.value=await adminFetch("/api/admin/accounting/refunds/notification-preview?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load notification preview.";}}
-function formatDate(v:string){const parts=String(v).slice(0,10).split("-");return parts.length===3?parts.reverse().join("/"):v;}
+async function preview(){if(note.value.parts){notification.value={subject:'Credit note '+note.value.number,body:'Your credit of '+money(note.value.refund.amount)+' for '+note.value.description+' has been processed via your original payment method(s).'};return}try{notification.value=await adminFetch("/api/admin/accounting/refunds/notification-preview?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load notification preview.";}}
+function formatDate(v:string){return formatSalesDate(v);}
 function printNote(){window.print()}
-onMounted(async()=>{try{note.value=await adminFetch("/api/admin/accounting/refunds/credit-note?id="+encodeURIComponent(String(route.query.id||"")));}catch{error.value="Unable to load credit note.";}});
+onMounted(async()=>{try{note.value=await adminFetch("/api/admin/accounting/refunds/credit-note?"+(route.query.credit?"credit=":"id=")+encodeURIComponent(String(route.query.credit||route.query.id||"")));}catch{error.value="Unable to load credit note.";}});
 </script>
 <style scoped>
 .credit-paper{background:white;color:#111;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;box-sizing:border-box;width:100%;max-width:210mm;margin-inline:auto;padding:16mm;min-height:297mm;border:1px solid #ddd;box-shadow:0 2px 10px #0000000d}

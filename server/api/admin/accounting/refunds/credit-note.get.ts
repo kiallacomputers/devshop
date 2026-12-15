@@ -2,6 +2,19 @@ import { COMPANY_LOGO_JPEG_BASE64 } from "~~/server/utils/invoicePdf";
 import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth";
 export default defineEventHandler(async event=>{
  await requireSuperAdmin(event);setHeader(event,"Cache-Control","no-store");
+ const credit=getQuery(event).credit;
+ if(credit){
+   const {data:c,error}=await getAdminSupabase().from('product_credits')
+    .select('number,kind,qty,cents,gst,posted_at,restock,accounting_invoices(invoice_number,order_id,customer_name),accounting_invoice_lines(description),product_credit_parts(method,confirmation,cents)')
+    .eq('id',credit).not('posted_at','is',null).single()
+   if(error||!c)throw createError({statusCode:404,statusMessage:'Posted credit not found'})
+   const invoice:any=Array.isArray(c.accounting_invoices)?c.accounting_invoices[0]:c.accounting_invoices
+   const line:any=Array.isArray(c.accounting_invoice_lines)?c.accounting_invoice_lines[0]:c.accounting_invoice_lines
+   return {logo:"data:image/jpeg;base64,"+COMPANY_LOGO_JPEG_BASE64,number:'CN-'+c.number,invoice,
+    description:(c.kind==='return'?'Return × '+c.qty:'Price adjustment')+' — '+line.description,
+    parts:c.product_credit_parts,restock:c.restock,
+    refund:{amount:c.cents/100,gst_amount:c.gst,refund_date:c.posted_at,order_id:invoice.order_id}}
+ }
  const id=Number(getQuery(event).id);
  if(!Number.isSafeInteger(id)||id<=0)throw createError({statusCode:400,statusMessage:"Invalid credit"});
  const db=getAdminSupabase();
