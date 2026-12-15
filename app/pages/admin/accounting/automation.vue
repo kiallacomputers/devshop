@@ -38,7 +38,7 @@
   </form>
   <h3>Schedules</h3>
   <div class="row" v-for="p in data.plans" :key="p.id">
-   <div class="grow"><strong>{{p.customer}} · {{p.service}}</strong><p>{{p.email}} · {{money(p.cents/100)}} every {{p.months}} month(s)</p>
+   <div class="grow"><strong>{{p.customer}} · {{p.service}}</strong><p>{{p.email}} · {{invoiceAmount(p.cents)}} every {{p.months}} month(s)</p>
    <p>{{p.enabled?'Next invoice '+date(p.due):'Paused'}} · Last invoice {{p.number||'—'}}</p></div>
    <button @click="act('billing',{id:p.id,enabled:!p.enabled},p.enabled?'':'Resume billing for '+p.customer+' at the next eligible run?')">{{p.enabled?'Pause':'Resume'}}</button>
   </div>
@@ -151,6 +151,7 @@ const account=ref<any>(),invoices=ref<any[]>([]),search=ref('')
 const supplier=ref<any>(),preview=ref<any>(),month=ref(''),report=ref<any>()
 const plan=reactive({customer:'',email:'',service:'',months:1,due:'',amount:'',id:''})
 const money=(n:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(n))
+const invoiceAmount=(cents:number)=>money(cents/100)
 const date=(s:string)=>s?formatSalesDate(s):'—'
 const stamp=(s:string)=>new Date(s).toLocaleString('en-AU',{timeZone:'Australia/Sydney'})
 const customers=computed(()=>(data.value.accounts||[]).filter((a:any)=>[a.customer_name,a.email].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
@@ -186,7 +187,7 @@ function openTab(t:string){
 }
 function schedule(){
  const cents=Math.round(Number(plan.amount)*100)
- act('plan',{...plan,cents},'Issue '+money(cents)+' including GST for '+plan.customer+' every '+plan.months+' month(s) from '+date(plan.due)+'? No automatic payment will be taken.')
+ act('plan',{...plan,cents},'Issue '+invoiceAmount(cents)+' including GST for '+plan.customer+' every '+plan.months+' month(s) from '+date(plan.due)+'? No automatic payment will be taken.')
 }
 onMounted(()=>act('load'))
 </script>
