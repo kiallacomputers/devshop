@@ -256,6 +256,10 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
   y -= 14;
   text(left, y, order.creditFor ? "Please retain this credit note with your original invoice." : "Please retain this invoice for your records and warranty purposes.");
 
+  return encodeInvoicePages(pages, pageWidth, pageHeight);
+}
+
+export function encodeInvoicePages(pages: string[][], pageWidth=595, pageHeight=842): Buffer {
   const objects: Array<Buffer | undefined> = [];
   const pageObjectNumbers: number[] = [];
   const contentObjectNumbers: number[] = [];

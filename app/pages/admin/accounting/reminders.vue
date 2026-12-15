@@ -10,20 +10,7 @@
    Missed stages are combined into one reminder. Automatic reminders wait at least three days after the last reminder. No email leaves DevKC.
   </p>
   <p v-if="notice" role="status" class="rounded-lg bg-amber-50 p-3 font-semibold text-amber-950">{{notice}}</p>
-  <section v-if="statement" id="statement" class="rounded-xl border bg-white p-5">
-   <div class="flex flex-wrap justify-between gap-3">
-    <div><strong>Kialla Computers</strong><h2>Statement of outstanding invoices</h2>
-     <p>{{statement.customer_name}} · {{fmt(statement.today)}}</p></div>
-    <div class="flex gap-2 print:hidden"><button @click="printStatement">Print / Save PDF</button><button @click="statement=null">Close</button></div>
-   </div>
-   <div class="mt-5 overflow-auto">
-    <table class="w-full text-sm">
-     <thead><tr><th>Invoice</th><th>Issued</th><th>Due</th><th>Total</th><th>Paid</th><th>Owing</th></tr></thead>
-     <tbody><tr v-for="i in statementRows" :key="i.id"><td>{{i.invoice_number}}</td><td>{{fmt(i.invoice_date)}}</td><td>{{fmt(i.due_date)}}</td><td>{{money(i.total)}}</td><td>{{money(i.paid_amount)}}</td><td>{{money(i.balance)}}</td></tr></tbody>
-    </table>
-   </div>
-   <p class="mt-4 text-right font-bold">Overdue {{sum(statementRows.filter(i=>i.days_late>0))}} · Total owing {{sum(statementRows)}} AUD</p>
-  </section>
+  <AdminAccountStatement v-if="statement" :invoice-id="Number(statement.id)" @close="statement=null" />
   <template v-else>
    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
     <button v-for="t in tabs" :key="t" class="text-left" :aria-pressed="tab===t" @click="tab=t;preview=null">
@@ -76,9 +63,6 @@ const money=(v:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency
 const sum=(list:any[])=>money(list.reduce((n,i)=>n+Math.round(i.balance*100),0)/100)
 function group(t:string){return rows.value.filter(i=>t==='Outstanding'||(t==='Overdue'?i.days_late>0:t==='Paused'?i.paused||i.resume_on>i.today:['No due date','Credit pending','Check email'].includes(i.hold)||i.days_late>=30))}
 const filtered=computed(()=>group(tab.value).filter(i=>[i.invoice_number,i.customer_name,i.customer_email].join(' ').toLowerCase().includes(query.value.toLowerCase())))
-function customer(i:any){return i.customer_user_id?'user:'+i.customer_user_id:i.customer_email?'email:'+i.customer_email.trim().toLowerCase()+'|'+i.customer_name:'invoice:'+i.id}
-const statementRows=computed(()=>statement.value?rows.value.filter(i=>customer(i)===customer(statement.value)):[])
-function printStatement(){window.print()}
 async function load(){
  const data:any=await adminFetch(base)
  rows.value=data.rows;history.value=data.history;statement.value=null;preview.value=null
@@ -105,5 +89,4 @@ button{@apply rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font
 button[aria-pressed=true]{@apply border-blue-700 bg-blue-700 text-white}
 h2{@apply text-lg font-bold text-slate-950}
 th,td{@apply whitespace-nowrap border-b py-2 pr-4 text-left}th:nth-child(n+4),td:nth-child(n+4){text-align:right}
-@media print{@page{size:A4 portrait;margin:14mm}:global(body *){visibility:hidden}#statement,#statement *{visibility:visible}#statement{position:absolute;inset:0 auto auto 0;width:100%;padding:0;border:none}#statement div{overflow:visible}th,td{font-size:10pt;padding-right:5px}}
 </style>

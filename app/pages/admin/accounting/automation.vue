@@ -51,26 +51,11 @@
    <label class="my-4 max-w-md">Find a customer<input type="search" placeholder="Name or email" v-model="search"></label>
    <div class="row" v-for="a in customers" :key="a.account">
     <div class="grow"><strong>{{a.customer_name}}</strong><p>{{a.email}} · {{a.invoices}} invoice(s)</p></div>
-    <span>{{money(a.owing)}} owing</span><button @click="act('statement',{id:a.account})">View statement</button>
+    <span>{{money(a.owing)}} owing</span><button @click="account=a">View statement</button>
    </div>
    <p v-if="!customers.length">No matching accounts.</p>
   </div>
-  <article v-else class="printable">
-   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div><strong>Kialla Computers</strong><h2>Account statement · {{date(data.today)}}</h2>
-    <p>{{account.customer_name}} · {{account.email}}</p></div>
-    <div class="flex gap-2 print:hidden"><button @click="account=null">Back</button><button class="primary" @click="printPage">Print / Save PDF</button></div>
-   </div>
-   <div class="my-5 flex flex-wrap gap-6 rounded-lg bg-slate-50 p-4"><strong>Balance {{money(owing)}}</strong><strong>Overdue {{money(overdue)}}</strong></div>
-   <div v-for="i in invoices" :key="i.id" class="break-inside-avoid border-t py-4">
-    <div class="flex flex-wrap justify-between gap-2"><strong>{{i.invoice_number}} · {{date(i.invoice_date)}}</strong><strong>{{money(i.total-i.paid_amount)}} owing</strong></div>
-    <p>Due {{date(i.due_date)}} · Invoiced {{money(Number(i.total)+sum(i.credits,'offset'))}} · Paid {{money(i.paid_amount)}}</p>
-    <p v-for="(p,j) in i.receipts" :key="j">{{date(p.day)}} · Payment · {{p.method}} {{p.ref}} · {{money(p.amount)}}</p>
-    <p v-if="Math.round(i.paid_amount*100)>Math.round(sum(i.receipts,'amount')*100)">Payment recorded on invoice · {{i.payment_method}} {{i.payment_reference}} · {{money(i.paid_amount-sum(i.receipts,'amount'))}}</p>
-    <p v-for="c in i.credits" :key="c.ref">{{date(c.day)}} · {{c.ref}} · Balance credit {{money(c.offset)}} · Refund {{money(c.amount-c.offset)}}</p>
-   </div>
-   <p>All amounts in AUD. Refunds returned to the original payment method are shown separately from balance credits.</p>
-  </article>
+  <AdminAccountStatement v-else :account="account.account" @close="account=null" />
  </section>
  <section v-else-if="tab==='Purchasing'">
   <h2>Supplier replenishment</h2>
@@ -147,7 +132,7 @@ const dialog=useAppDialog()
 const tabs=['Quotes','Recurring invoices','Statements','Purchasing','Reports','Activity']
 const tab=ref(tabs[0]),busy=ref(false),message=ref(''),failure=ref('')
 const data=ref<any>({}),dates=reactive<Record<string,string>>({})
-const account=ref<any>(),invoices=ref<any[]>([]),search=ref('')
+const account=ref<any>(),search=ref('')
 const supplier=ref<any>(),preview=ref<any>(),month=ref(''),report=ref<any>()
 const plan=reactive({customer:'',email:'',service:'',months:1,due:'',amount:'',id:''})
 const money=(n:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(n))
@@ -159,16 +144,12 @@ const previewTotal=computed(()=>preview.value?.items.reduce((n:number,i:any)=>n+
 const metrics=[['revenue','Revenue'],['expenses','Expenses'],['profit','Net profit'],['credits','Posted credits'],['orders','Shop orders'],['invoices','Invoices'],['customers','Billed customers']]
 const value=(key:string,v:number)=>['orders','invoices','customers'].includes(key)?v:money(v)
 function printPage(){window.print()}
-const sum=(rows:any[],key:string)=>rows.reduce((total,x)=>total+Math.round(100*Number(x[key])),0)/100
-const owing=computed(()=>sum(invoices.value,'total')-sum(invoices.value,'paid_amount'))
-const overdue=computed(()=>invoices.value.reduce((n,i)=>n+(i.due_date&&i.due_date<data.value.today?Math.round((i.total-i.paid_amount)*100):0),0)/100)
 async function act(op:string,params:any={},question=''){
  if(busy.value)return
  if(question && !await dialog.confirm(question,{title:'Confirm action',confirmText:'Continue'}))return
  busy.value=true;failure.value='';message.value=''
  try{
   const result:any=await adminFetch('/api/admin/accounting/automation',{method:'POST',body:{op,...params}})
-  if(op==='statement'){invoices.value=result;account.value=data.value.accounts.find((a:any)=>a.account===params.id);return}
   if(op==='report'){report.value=result;return}
   if(op==='preview'){preview.value=result;supplier.value=data.value.suppliers.find((s:any)=>s.id===params.id);return}
   data.value=result
