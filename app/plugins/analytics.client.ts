@@ -7,7 +7,7 @@ type StoredSession = {
 };
 
 const excludedPath = (path: string) =>
-  path.startsWith("/admin") ||
+  path.toLowerCase().startsWith("/invoice/") || path.startsWith("/admin") ||
   path.startsWith("/auth") ||
   path.startsWith("/account") ||
   path.startsWith("/checkout") ||

@@ -18,6 +18,17 @@ async function checkout(){
     await refresh()
   }
 }
+let recorded=false
+function recordView(){
+  if(recorded || !data.value?.invoice || error.value || document.visibilityState!=='visible' || route.query.checkout==='returned')return
+  recorded=true
+  void $fetch('/api/public/invoice-view',{method:'POST',body:{token:String(route.params.token)},retry:0}).catch(()=>{})
+}
+onMounted(()=>{
+  document.addEventListener('visibilitychange',recordView)
+  watch(data,recordView,{immediate:true,flush:'post'})
+})
+onUnmounted(()=>document.removeEventListener('visibilitychange',recordView))
 let timer:ReturnType<typeof setTimeout>
 onMounted(()=>{
   if(route.query.checkout!=="returned") return

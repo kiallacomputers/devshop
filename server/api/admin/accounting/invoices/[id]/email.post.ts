@@ -1,6 +1,6 @@
 import { renderInvoiceEmail } from "~~/server/utils/invoiceEmail"
 import { COMPANY_LOGO_JPEG_BASE64 } from "~~/server/utils/invoicePdf"
-import {requireSuperAdmin} from "~~/server/utils/adminAuth"
+import {getAdminSupabase,requireSuperAdmin} from "~~/server/utils/adminAuth"
 import {ensureInvoiceLink,invoiceDocument} from "~~/server/utils/onlineInvoice"
 import {sendDomainEmail} from "~~/server/utils/domainEmail"
 import {sendApprovedInvoice} from "~~/server/utils/invoiceGraph"
@@ -23,6 +23,10 @@ export default defineEventHandler(async event=>{
         {name:"kialla.jpg",contentType:"image/jpeg",content:COMPANY_LOGO_JPEG_BASE64,contentId:"kc-logo"}
       ]
     })
+    try{
+      const {error}=await getAdminSupabase().from('invoice_activity').insert({invoice_id:Number(getRouterParam(event,'id')),kind:delivery?'sent':'simulation'})
+      if(error)console.warn('Invoice activity unavailable')
+    }catch{console.warn('Invoice activity unavailable')}
     return {url,delivery}
   }catch{
     throw createError({statusCode:502,statusMessage:"Email unavailable. Check sandbox recipient approval and mail configuration."})

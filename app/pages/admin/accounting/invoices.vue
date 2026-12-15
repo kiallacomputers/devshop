@@ -193,7 +193,7 @@
             </thead>
             <tbody>
               <tr v-for="i in filteredInvoices" :key="i.id" :class="{ 'bg-red-50/40': isOverdue(i) }">
-                <td><div class="font-black text-slate-950">{{ i.invoice_number }}</div><div v-if="i.order_id" class="mt-0.5 text-xs font-semibold text-slate-400">Order #{{ i.order_id }}</div></td>
+                <td><div class="font-black text-slate-950">{{ i.invoice_number }}</div><span class="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold" :class="visitStats[i.id]?'bg-emerald-100 text-emerald-800':'bg-slate-100 text-slate-500'" :title="visitStats[i.id]?'Last viewed '+activityDate(visitStats[i.id].last_seen):'Online invoice views'">{{activityError?'Views unavailable':!activityReady?'Checking views…':visitStats[i.id]?'Viewed · '+visitStats[i.id].views:'Not viewed'}}</span><div v-if="i.order_id" class="mt-0.5 text-xs font-semibold text-slate-400">Order #{{ i.order_id }}</div></td>
                 <td>{{ date(i.invoice_date) }}</td>
                 <td><div class="font-bold text-slate-900">{{ customerName(i) }}</div><div v-if="i.customer_email" class="mt-0.5 text-xs text-slate-400">{{ i.customer_email }}</div></td>
                 <td><span class="status" :class="statusClass(i)">{{ statusLabel(i) }}</span></td>
@@ -209,7 +209,7 @@
         <div class="divide-y divide-slate-200 lg:hidden">
           <article v-for="i in filteredInvoices" :key="i.id" class="p-4">
             <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0"><h3 class="font-black text-slate-950">{{ i.invoice_number }}</h3><p class="mt-1 truncate text-sm font-semibold text-slate-500">{{ customerName(i) }}</p></div>
+              <div class="min-w-0"><h3 class="font-black text-slate-950">{{ i.invoice_number }}</h3><span class="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold" :class="visitStats[i.id]?'bg-emerald-100 text-emerald-800':'bg-slate-100 text-slate-500'" :title="visitStats[i.id]?'Last viewed '+activityDate(visitStats[i.id].last_seen):'Online invoice views'">{{activityError?'Views unavailable':!activityReady?'Checking views…':visitStats[i.id]?'Viewed · '+visitStats[i.id].views:'Not viewed'}}</span><p class="mt-1 truncate text-sm font-semibold text-slate-500">{{ customerName(i) }}</p></div>
               <div class="text-right"><div class="label">Balance</div><div class="text-lg font-black">{{ money(balance(i)) }}</div></div>
             </div>
             <div class="mt-4 grid grid-cols-3 gap-3 text-sm">
@@ -240,6 +240,22 @@
           </header>
 
           <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            <section class="mb-4 rounded-xl border border-slate-200 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2"><strong>Invoice activity</strong>
+              <span class="text-xs text-slate-500">{{activityError?'Updates unavailable':activityReady?'Updates every 15 seconds':'Loading…'}}</span></div>
+              <div v-if="currentVisit" class="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" aria-live="polite">
+                <strong>Viewed {{currentVisit.views}} {{currentVisit.views===1?'time':'times'}}</strong>
+                <div>First viewed {{activityDate(currentVisit.first_seen)}}</div>
+                <div v-if="currentVisit.views>1">Last viewed {{activityDate(currentVisit.last_seen)}}</div>
+              </div>
+              <p v-else-if="activityReady && !activityError" class="mt-2 text-sm text-slate-500">No online views recorded</p>
+              <ol class="mt-2 max-h-44 overflow-auto text-sm">
+                <li v-for="(entry,index) in activityEvents" :key="index" class="flex flex-wrap justify-between gap-1 border-b py-2">
+                  <span>{{entry.label}} <strong v-if="entry.amount!=null">{{money(entry.amount)}}</strong></span>
+                  <time class="text-xs text-slate-500">{{activityDate(entry.stamp)}}</time>
+                </li>
+              </ol>
+            </section>
             <section v-if="isSuperAdmin && ['issued','paid'].includes(selectedInvoice.status)" class="mb-4 rounded-xl border bg-slate-50 p-4">
               <div class="flex items-center justify-between"><strong>Credit history</strong>
               <NuxtLink class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white" :to="{path:'/admin/accounting/refunds',query:{invoice:selectedInvoice.invoice_number}}">{{creditRows.some(c=>!c.posted) ? 'Review pending credit' : 'Apply Credit'}}</NuxtLink></div>
@@ -522,6 +538,7 @@ async function emailInvoice(){
     sendingInvoice.value=true
     const result:any=await adminFetch("/api/admin/accounting/invoices/"+id+"/email",{method:"POST"})
     if(selectedInvoice.value?.id===invoice.id){
+      void updateActivity()
       onlineMessage.value=result.delivery?`Invoice sent to ${recipient}.`:"Sandbox simulation recorded. No email sent."
     }
   }catch(e:any){if(selectedInvoice.value?.id===id) onlineMessage.value=e?.data?.statusMessage||"Unable to send invoice."}
@@ -605,6 +622,27 @@ function clearFilters() {
   dateTo.value = ''
 }
 
+const visitStats=ref<Record<string,any>>({}),activityEvents=ref<any[]>([])
+const activityReady=ref(false),activityError=ref(false)
+const currentVisit=computed(()=>visitStats.value[selectedInvoice.value?.id])
+const activityClock=new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Sydney',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+const activityDate=(value:string)=>activityClock.format(new Date(value)).replaceAll('/','-')
+let activityTimer:ReturnType<typeof setInterval>,activityVersion=0
+async function updateActivity(){
+ if(document.hidden || !invoices.value.length)return
+ const version=++activityVersion
+ const ids=invoices.value.map(i=>i.id).join(',')
+ const id=selectedInvoice.value?.id
+ try{
+   const snapshot:any=await adminFetch('/api/admin/accounting/invoice-activity?ids='+ids+(id?'&detail='+id:''))
+   if(version!==activityVersion || id!==selectedInvoice.value?.id)return
+   visitStats.value=snapshot.summary
+   activityEvents.value=snapshot.events
+   activityError.value=false
+   activityReady.value=true
+ }catch{if(version===activityVersion)activityError.value=true}
+}
+watch(()=>selectedInvoice.value?.id,()=>{activityEvents.value=[];void updateActivity()})
 const creditRows=ref<any[]>([])
 async function openInvoice(i: any) {
   creditRows.value=[]
@@ -709,6 +747,7 @@ async function load(showSpinner = true) {
       adminFetch('/api/admin/accounting/unposted-orders'),
     ])
     invoices.value = invoiceRows || []
+    void updateActivity()
     unposted.value = unpostedRows || []
   } catch (e: any) {
     msgType.value = 'error'
@@ -730,11 +769,15 @@ watch([selectedInvoice, paymentOpen], ([invoice, paying]) => {
 })
 
 onMounted(() => {
+  activityTimer=setInterval(updateActivity,15000)
+  document.addEventListener('visibilitychange',updateActivity)
   window.addEventListener('keydown', handleKeydown)
   load()
 })
 
 onBeforeUnmount(() => {
+  clearInterval(activityTimer)
+  document.removeEventListener('visibilitychange',updateActivity)
   window.removeEventListener('keydown', handleKeydown)
   document.body.style.overflow = ''
 })
