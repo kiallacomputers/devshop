@@ -191,9 +191,9 @@ function submit(){
  if(!valid.value||!reason.value)return
  const sources=allocation.value.map((a:any)=>money(a.amount)+' via '+a.method).join(', ')
  const items=selected.value.map(r=>({line_id:r.line_id,qty:r.kind==='return'?r.qty:0,kind:r.kind,cents:lineCents(r),restock:r.kind==='return'&&r.restock}))
- const summary=selected.value.map((r,n)=>r.description+' · '+(r.kind==='return'?'Return × '+r.qty:'Adjustment')+' · '+money(items[n].cents)+(items[n].restock?' · Restock':'')).join('\n')
+ const summary=selected.value.map((r,n)=>r.description+' · '+(r.kind==='return'?'Return × '+r.qty:'Adjustment')+' · '+money(items[n].cents)+(items[n].restock?' · Restock':'')).join(' | ')
  return send({action:'reserve',id:crypto.randomUUID(),invoice:data.value.invoice.id,items,reason:reason.value},
-  summary+'\nTotal '+money(cents.value)+' — '+sources+'. Stripe is automatic. Confirm manual refunds after payment. The PDF goes to the sandbox outbox.')
+  summary+'\nTotal '+money(cents.value)+' — '+sources+'. '+(allocation.value.some((a:any)=>a.method==='Stripe')?'Stripe refunds automatically. ':'')+(allocation.value.some((a:any)=>!['Stripe','Invoice balance'].includes(a.method))?'Confirm manual refunds after payment. ':'')+'The PDF goes to the sandbox outbox.')
 }
 function confirmManual(c:any,p:any){
  return send({action:'confirm',id:c.id,part:p.id,reference:refs.value[p.id],completed:true},'Confirm you already returned '+money(p.cents)+' via the original '+p.method+' payment. This only records the refund.')
