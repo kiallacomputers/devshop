@@ -11,6 +11,16 @@
   </div>
   <p v-if="notice" role="status" class="mb-4 rounded-lg bg-blue-50 p-3 text-blue-900 print:hidden">{{notice}}</p>
   <p v-if="error" role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-red-800 print:hidden">{{error}}</p>
+  <div v-if="doc" class="mb-4 flex flex-wrap items-center gap-3 print:hidden">
+   <label class="font-bold">Account ageing
+    <select class="ml-2 rounded-lg border bg-white p-2" v-model="choice" :disabled="busy">
+     <option :value="null">Automatic ({{doc.automatic}} days)</option>
+     <option v-for="d in [7,14,30]" :key="d" :value="d">{{d}} days</option>
+    </select>
+   </label>
+   <button v-if="choice!==doc.saved" :disabled="busy" @click="saveTerms">Save for this account</button>
+   <small>Statement only. Invoice due dates stay unchanged.</small>
+  </div>
   <article v-if="doc" class="sheet">
    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
     <div class="flex items-center gap-3">
@@ -25,13 +35,22 @@
    </div>
    <div class="overflow-x-auto">
    <table>
-    <thead><tr><th>Invoice</th><th>Issued</th><th>Due</th><th>Invoiced</th><th>Paid</th><th>Balance</th></tr></thead>
+    <thead><tr><th>Invoice</th><th>Issued</th><th>Due</th><th>Days overdue</th><th>Invoiced</th><th>Paid</th><th>Balance</th></tr></thead>
     <tbody v-for="l in doc.lines" :key="l.number">
-     <tr><td><strong>{{l.number}}</strong></td><td>{{l.issued}}</td><td>{{l.due}}</td><td>{{l.invoiced}}</td><td>{{l.paid}}</td><td><strong>{{l.balance}}</strong></td></tr>
-     <tr v-if="l.details.length"><td colspan="6" class="notes"><p v-for="(s,i) in l.details" :key="i">{{s}}</p></td></tr>
+     <tr><td><strong>{{l.number}}</strong></td><td>{{l.issued}}</td><td>{{l.due}}</td><td :class="l.late?'font-bold text-amber-800':''">{{l.late||'—'}}</td><td>{{l.invoiced}}</td><td>{{l.paid}}</td><td><strong>{{l.balance}}</strong></td></tr>
+     <tr v-if="l.details.length"><td colspan="7" class="notes"><p v-for="(s,i) in l.details" :key="i">{{s}}</p></td></tr>
     </tbody>
    </table>
    </div>
+   <section class="age-summary">
+    <h3 class="mb-3 text-xs font-black uppercase">Balance by days overdue</h3>
+    <dl class="flex flex-wrap gap-y-3">
+     <div v-for="band in doc.ageing" :key="band.label" class="flex-1 pr-2">
+      <dt class="whitespace-nowrap text-xs">{{band.label}}</dt>
+      <dd class="font-bold" :style="{color:band.color}">{{band.value}}</dd>
+     </div>
+    </dl>
+   </section>
    <div class="ml-auto mt-6 max-w-xs space-y-2">
     <p class="flex justify-between gap-4">Overdue <span>{{doc.overdue}}</span></p>
     <p class="flex justify-between gap-4 border-t border-slate-800 pt-2 text-base font-black">Balance (AUD) <span>{{doc.balance}}</span></p>
@@ -47,7 +66,16 @@ const {adminFetch}=useAdminFetch()
 const dialog=useAppDialog()
 const doc=ref<any>(),url=ref(''),notice=ref(''),error=ref(''),busy=ref(false),sending=ref(false),sent=ref(false)
 const printPage=()=>window.print()
-const api=(action:string)=>adminFetch<any>('/api/admin/accounting/statement',{method:'POST',body:{action,account:props.account,invoiceId:props.invoiceId,version:doc.value?.version}})
+const choice=ref<number|null>(null)
+async function saveTerms(){
+ if(busy.value)return
+ busy.value=true;error.value=''
+ try{await api('terms')}
+ catch(e:any){error.value=e.data?.statusMessage||'Unable to save account ageing.';return}
+ finally{busy.value=false}
+ await refresh()
+}
+const api=(action:string)=>adminFetch<any>('/api/admin/accounting/statement',{method:'POST',body:{action,days:choice.value,account:props.account,invoiceId:props.invoiceId,version:doc.value?.version}})
 let disposed=false
 function release(){if(url.value)URL.revokeObjectURL(url.value);url.value=''}
 async function refresh(){
@@ -57,6 +85,7 @@ async function refresh(){
   const result=await api('preview')
   if(disposed)return
   const bytes=Uint8Array.from(atob(result.pdf),s=>s.charCodeAt(0))
+  choice.value=result.saved
   doc.value=result
   url.value=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
   sent.value=false
@@ -91,7 +120,12 @@ th{text-transform:uppercase;font-size:12px;border-bottom:1px solid #17243a}
 th:nth-child(n+4),td:nth-child(n+4){text-align:right}
 tbody{border-bottom:1px solid #cbd5e1;break-inside:avoid}
 td.notes{padding-top:0;color:#475569;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+.age-summary{break-inside:avoid;margin-top:22px;padding:16px 0;border-block:1px solid #17243a}
+.age-summary dl div{min-width:105px}
 @media print{
+ .age-summary dl div{min-width:0}
+ .sheet table{font-size:8.5pt}
+ .sheet th{font-size:8pt}
  @page{size:A4 portrait;margin:14mm}
  :global(body *){visibility:hidden}
  .sheet,.sheet *{visibility:visible!important}

@@ -7,17 +7,33 @@ const cents=(v:number)=>Math.round(Number(v)*100)
 const amount=(n:number)=>money(n/100)
 const emailOf=(i:any)=>String(i.customer_email||'').trim().toLowerCase()
 
-export function statementData(records:any[],today:string,openOnly:boolean) {
+export function statementData(records:any[],today:string,openOnly:boolean,terms=14) {
   const rows=records.filter(i=>!openOnly||cents(i.total)>cents(i.paid_amount))
   if (!rows.length) return null
   const last=rows[rows.length-1]
   const email=emailOf(last)
   const valid=/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email)&&rows.every(i=>emailOf(i)===email)
-  let balance=0,overdue=0
+  const thresholds=terms>=30?[30,60,90]:[7,14,30]
+  const [first,second,lastDay]=thresholds
+  const bands=[
+    {label:'Current',start:0},
+    {label:'1–'+(first-1)+' Days',start:1},
+    {label:first+' Days',start:first},
+    {label:second+' Days',start:second},
+    {label:lastDay+' Days+',start:lastDay}
+  ].map(b=>({...b,total:0}))
+  let balance=0,overdue=0,undated=0
   const lines=rows.map(i=>{
     const paid=cents(i.paid_amount),due=cents(i.total)-paid
     balance+=due
-    if(i.due_date&&i.due_date<today)overdue+=due
+    const dated=Number.isFinite(Date.parse(i.due_date))
+    const late=due>0&&dated?Math.max(0,(Date.parse(today)-Date.parse(i.due_date))/86400000):0
+    if(late>0)overdue+=due
+    if(!dated)undated+=due
+    else{
+      const index=late>=lastDay?4:late>=second?3:late>=first?2:late>0?1:0
+      bands[index].total+=due
+    }
     const details:string[]=[]
     let receipts=0,offset=0
     for(const p of i.receipts||[]){
@@ -32,10 +48,13 @@ export function statementData(records:any[],today:string,openOnly:boolean) {
       if(applied)details.push(ref+' - Balance credit '+amount(applied))
       if(refund)details.push(ref+' - Refunded '+amount(refund))
     }
-    return {number:i.invoice_number,issued:formatSalesDate(i.invoice_date),due:formatSalesDate(i.due_date,'-'),
+    return {late,number:i.invoice_number,issued:formatSalesDate(i.invoice_date),due:formatSalesDate(i.due_date,'-'),
       invoiced:amount(cents(i.total)+offset),paid:amount(paid),balance:amount(due),details}
   })
-  return {name:last.customer_name||'Customer',email:valid?email:'',date:formatSalesDate(today),
+  if(undated)bands.push({label:'No due date',start:-1,total:undated})
+  const ageing=bands.map(b=>({label:b.label,value:amount(b.total),
+    color:b.total&&b.start>0?(b.start>=lastDay?'#b91c1c':'#92400e'):'#17243a'}))
+  return {ageing,terms,name:last.customer_name||'Customer',email:valid?email:'',date:formatSalesDate(today),
     scope:openOnly?'Outstanding invoices':'Full account history',balance:amount(balance),overdue:amount(overdue),lines,
     filename:(openOnly?'Outstanding-Statement-':'Account-Statement-')+formatSalesDate(today)+'.pdf'}
 }
@@ -72,7 +91,7 @@ export function statementPdf(doc:Statement){
   }
   start()
   for(const l of doc.lines){
-    const notes=l.details.flatMap(s=>wrap(s,90))
+    const notes=[...(l.late?[l.late+" days overdue"]:[]),...l.details].flatMap(s=>wrap(s,90))
     if(y<80+Math.min(notes.length,25)*13)start()
     text(48,y,l.number,9,true);text(153,y,l.issued,9);text(217,y,l.due,9)
     right(357,l.invoiced);right(445,l.paid);right(547,l.balance,9,true);y-=15
@@ -82,8 +101,17 @@ export function statementPdf(doc:Statement){
     }
     y-=8
   }
-  if(y<152)start()
-  rule();y-=23;text(325,y,'Overdue');right(547,doc.overdue,10);y-=22
+  if(y<214)start()
+  rule();y-=19;text(48,y,'BALANCE BY DAYS OVERDUE',9,true);y-=17
+  const width=499/doc.ageing.length
+  doc.ageing.forEach((band,i)=>{
+    const x=Math.round(48+i*width)
+    text(x,y,band.label.replace('–','-'),9,true)
+    page.push(band.color==='#b91c1c'?'0.72 0.11 0.11 rg':band.color==='#92400e'?'0.57 0.25 0.05 rg':'0 g')
+    text(x,y-15,band.value,9,true)
+    page.push('0 g')
+  })
+  y-=28;rule();y-=23;text(325,y,'Overdue');right(547,doc.overdue,10);y-=22
   text(325,y,'BALANCE (AUD)',12,true);right(547,doc.balance,12,true)
   y-=30;text(48,y,'Refunds are shown separately from credits applied to the invoice balance.',9)
   y-=14;text(48,y,'Thank you for purchasing from Kialla Computers.',9)
@@ -95,6 +123,7 @@ export function statementEmail(doc:Statement){
   return '<div style="background:#edf3f8;padding:24px;font:15px Arial,sans-serif;color:#152d48"><div style="max-width:560px;margin:auto;background:white;padding:24px">'+
     '<strong style="color:#1954ac">KIALLA COMPUTERS</strong><h2>Account statement</h2><p>Hi '+escapeHtml(doc.name)+',</p>'+
     '<p>Your statement as at '+doc.date+' is attached as a PDF.</p><p>'+doc.scope+'</p>'+
+    '<strong>Balance by days overdue</strong><table style="width:100%">'+doc.ageing.map(b=>'<tr><td>'+b.label+'</td><td align="right" style="color:'+b.color+'">'+b.value+'</td></tr>').join('')+'</table>'+
     '<p>Overdue &nbsp; '+doc.overdue+'</p><p><strong>Balance (AUD) &nbsp; '+doc.balance+'</strong></p>'+
     '<p>If you have any questions, please reply to this email.</p><p>Kialla Computers</p></div></div>'
 }
