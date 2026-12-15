@@ -240,6 +240,11 @@
           </header>
 
           <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            <section v-if="isSuperAdmin && ['issued','paid'].includes(selectedInvoice.status)" class="mb-4 rounded-xl border bg-slate-50 p-4">
+              <div class="flex items-center justify-between"><strong>Credit history</strong>
+              <NuxtLink class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white" :to="{path:'/admin/accounting/refunds',query:{invoice:selectedInvoice.invoice_number}}">{{creditRows.some(c=>!c.posted) ? 'Review pending credit' : 'Apply Credit'}}</NuxtLink></div>
+              <NuxtLink v-for="c in creditRows" :key="c.url" :to="c.url" class="mt-2 block text-sm font-bold text-blue-700 underline">{{c.number}} · {{c.kind}} · {{money(c.amount)}} · {{c.posted?'Posted':'Pending'}}</NuxtLink>
+            </section>
             <div class="grid gap-3 sm:grid-cols-4">
               <div class="summary"><span>Invoice Total</span><strong>{{ money(selectedInvoice.total) }}</strong></div>
               <div class="summary"><span>Paid</span><strong class="!text-emerald-700">{{ money(selectedInvoice.paid_amount) }}</strong></div>
@@ -362,7 +367,7 @@ import { formatSalesDate } from "~~/shared/utils/formatSalesDate";
 
 const dialog = useAppDialog()
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
-const { adminFetch } = useAdminFetch()
+const { adminFetch, isSuperAdmin } = useAdminFetch()
 
 const invoices = ref<any[]>([])
 const unposted = ref<any[]>([])
@@ -600,7 +605,12 @@ function clearFilters() {
   dateTo.value = ''
 }
 
+const creditRows=ref<any[]>([])
 async function openInvoice(i: any) {
+  creditRows.value=[]
+  if(isSuperAdmin.value && ['issued','paid'].includes(i.status)){
+    adminFetch('/api/admin/accounting/credit-notes?invoice='+i.id).then((rows:any)=>{if(selectedInvoice.value?.id===i.id)creditRows.value=rows}).catch(()=>{})
+  }
   selectedInvoice.value = i
   payments.value = []
   historyLoading.value = true

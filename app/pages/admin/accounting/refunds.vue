@@ -1,17 +1,22 @@
 <template>
 <main class="admin-content mx-auto max-w-5xl space-y-5">
- <NuxtLink to="/admin/accounting" class="font-bold text-blue-700">← Accounting</NuxtLink>
- <h1 class="text-3xl font-black">Process Refund</h1>
- <p class="text-slate-600">Sandbox only · Refunds go back to the original payment source. No customer emails are sent.</p>
- <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookup">
-  <label>Order or invoice number<input v-model.trim="search" placeholder="24 or INV-KC-01012" required :disabled="busy" @input="data=null;message=''"></label>
-  <button :disabled="busy">Find sale</button>
- </form>
+ <NuxtLink to="/admin/accounting/invoices" class="font-bold text-blue-700">← Sales &amp; Invoices</NuxtLink>
+ <h1 class="text-3xl font-black">{{search?'Apply Credit':'Credit Notes'}}</h1>
+ <p class="text-slate-600">Sandbox only · Credits reduce the outstanding balance first. Any refund goes to the original payment source.</p>
+ <section v-if="!search">
+  <label>Search credit notes<input v-model.trim="term" placeholder="Credit number, invoice or customer"></label>
+  <p v-if="busy">Loading…</p>
+  <p v-else-if="!matches.length && !message">No matching credits. Open an invoice to apply a credit.</p>
+  <NuxtLink v-for="c in matches" :key="c.url" :to="c.url" class="flex flex-wrap justify-between gap-2 border-b py-4">
+   <span><strong class="text-blue-700">{{c.number}} · {{c.invoice_number}}</strong><br>{{c.customer_name}} · {{formatSalesDate(c.date)}}</span>
+   <span class="text-right">{{c.kind}} · {{money(c.amount*100)}}<br><strong class="text-blue-700">{{c.posted?'View / print':'Review pending credit'}}</strong></span>
+  </NuxtLink>
+ </section>
  <p v-if="message" role="status" class="rounded-lg bg-amber-50 p-3 text-amber-950">{{message}}</p>
  <template v-if="data">
   <section>
    <h2>{{data.invoice.invoice_number}} · {{data.invoice.customer_name}}</h2>
-   <p>Paid {{money(data.invoice.paid_amount*100)}} · Refunded or reserved {{money(used)}} · Available {{money(available)}}</p>
+   <p>Paid {{money(data.invoice.paid_amount*100)}} · Credited or reserved {{money(used)}} · Available {{money(available)}}</p>
    <div v-for="s in data.sources" :key="s.source" class="break-all text-sm text-slate-600">{{s.method}} · {{s.original_ref || s.source}} · {{money(s.original_cents)}}</div>
    <p v-if="data.blocked" class="rounded-lg bg-amber-50 p-3">{{data.blocked}}</p>
   </section>
@@ -42,19 +47,19 @@
      </template>
      <label>Reason<input v-model.trim="reason" maxlength="300" required placeholder="Reason for this credit"></label>
      <div class="rounded-xl bg-blue-50 p-4">
-      <h2>Refund {{money(cents)}}</h2>
+      <h2>Credit {{money(cents)}}</h2>
       <p>Revised line total {{money(Math.max(0,line.remaining-cents))}}</p>
       <p v-for="a in allocation" :key="a.source">{{a.method}} · {{a.original_ref||a.source}} · {{money(a.amount)}}</p>
       <p v-if="cents && !valid" role="alert">Check the refund amount against the remaining balance. Adjustments must leave a positive value.</p>
      </div>
-     <button :disabled="!valid || !reason">Review refund</button>
+     <button :disabled="!valid || !reason">Review credit</button>
     </template>
     <p v-else>No refundable product lines remain.</p>
    </fieldset>
   </form>
   <section>
-   <h2>Refund history</h2>
-   <p v-if="!data.credits.length && !data.legacy.length">No refunds recorded.</p>
+   <h2>Credit history</h2>
+   <p v-if="!data.credits.length && !data.legacy.length">No credits recorded.</p>
    <p v-for="r in data.legacy" :key="r.id"><NuxtLink class="underline" :to="'/admin/accounting/credit-note?id='+r.id">Previous credit #{{r.id}}</NuxtLink> · {{money(r.amount*100)}} · {{r.stripe_refund_id}}</p>
    <article v-for="c in data.credits" :key="c.id" class="space-y-2 border-t py-3">
     <b>{{c.kind==='return'?'Return × '+c.qty:'Price adjustment'}} · {{money(c.cents)}} · {{description(c.line_id)}}</b>
@@ -81,9 +86,11 @@
 </template>
 <script setup lang="ts">
 import {formatSalesDate} from '~~/shared/utils/formatSalesDate'
-definePageMeta({layout:'admin',middleware:['admin','superadmin']})
+definePageMeta({key:route=>route.fullPath,layout:'admin',middleware:['admin','superadmin']})
 const {adminFetch}=useAdminFetch(),dialog=useAppDialog()
-const search=ref(''),busy=ref(false),message=ref(''),data=ref<any>(null),lineId=ref(0),kind=ref('return'),qty=ref(1)
+const route=useRoute(),term=ref(''),notes=ref<any[]>([])
+const matches=computed(()=>notes.value.filter(c=>[c.number,c.invoice_number,c.customer_name,c.kind].join(' ').toLowerCase().includes(term.value.toLowerCase())))
+const search=ref(String(route.query.invoice||'')),busy=ref(false),message=ref(''),data=ref<any>(null),lineId=ref(0),kind=ref('return'),qty=ref(1)
 const amount=ref<string|number>(''),unit=ref('aud'),reason=ref(''),restock=ref(false),refs=ref<Record<string,string>>({}),stripeRows=ref<any[]>([])
 const base='/api/admin/accounting/refunds'
 const money=(c:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(c/100)
@@ -92,7 +99,7 @@ const description=(id:number)=>data.value.lines.find((l:any)=>l.line_id===id)?.d
 const pending=computed(()=>data.value.credits.some((c:any)=>!c.posted_at))
 const needsCard=(c:any)=>c.product_credit_parts.some((p:any)=>p.method==='Stripe'&&!p.confirmation)
 const used=computed(()=>data.value.credits.reduce((n:number,c:any)=>n+c.cents,0)+data.value.legacy.reduce((n:number,r:any)=>n+Math.round(r.amount*100),0))
-const available=computed(()=>Math.max(0,Math.round(data.value.invoice.paid_amount*100)-used.value))
+const available=computed(()=>Math.max(0,Math.round(data.value.invoice.total*100)-used.value+data.value.credits.filter((c:any)=>c.posted_at).reduce((n:number,c:any)=>n+c.product_credit_parts.filter((p:any)=>p.method==="Invoice balance").reduce((a:number,p:any)=>a+p.cents,0),0)))
 const cents=computed(()=>kind.value==='return'?Math.round(line.value.remaining*qty.value/line.value.units):
  unit.value==='pct'?Math.round(line.value.remaining*Math.round(Number(amount.value)*100)/10000):Math.round(Number(amount.value)*100))
 const valid=computed(()=>cents.value>0 && cents.value<=available.value && (kind.value==='return'?qty.value<=line.value.units && Number.isInteger(qty.value):cents.value<line.value.remaining))
@@ -116,10 +123,10 @@ async function send(body:any,prompt:string){
  if(busy.value)return
  busy.value=true
  try{
-  if(!await dialog.confirm(prompt,{title:'Confirm sandbox refund',confirmText:'Confirm refund'}))return
+  if(!await dialog.confirm(prompt,{title:'Confirm sandbox credit',confirmText:'Confirm credit'}))return
   message.value='Processing…'
   const result:any=await adminFetch(base,{method:'POST',body})
-  message.value='Refund status — '+result.status
+  message.value='Credit status — '+result.status
   await refresh()
  }catch(e:any){
   message.value=(e.data?.statusMessage||'Outcome uncertain.')+' Check history before retrying.'
@@ -130,7 +137,7 @@ function submit(){
  if(!valid.value||!reason.value)return
  const sources=allocation.value.map((a:any)=>money(a.amount)+' via '+a.method).join(', ')
  return send({action:'reserve',id:crypto.randomUUID(),invoice:data.value.invoice.id,line:lineId.value,kind:kind.value,qty:kind.value==='return'?qty.value:0,cents:cents.value,restock:restock.value,reason:reason.value},
-  (kind.value==='return'?'Return '+qty.value+' × ':'Reduce price for ')+line.value.description+' — '+sources+'. '+(restock.value?'Restock after confirmation. ':'Stock unchanged. ')+'Stripe is automatic. Confirm other refunds separately after payment.')
+  (kind.value==='return'?'Return '+qty.value+' × ':'Reduce price for ')+line.value.description+' — '+sources+'. '+(restock.value?'Restock after confirmation. ':'Stock unchanged. ')+'Invoice balances update automatically. Confirm manual refunds only after payment.')
 }
 function confirmManual(c:any,p:any){
  return send({action:'confirm',id:c.id,part:p.id,reference:refs.value[p.id],completed:true},'Confirm you already returned '+money(p.cents)+' via the original '+p.method+' payment. This only records the refund.')
@@ -145,6 +152,11 @@ async function reconcile(id:string){
  try{await adminFetch(base+'/reconcile',{method:'POST',body:{refund_id:id}});await refresh();await history()}
  catch{message.value='Reconciliation failed.'}finally{busy.value=false}
 }
+onMounted(async()=>{
+ if(search.value)return lookup()
+ busy.value=true
+ try{notes.value=await adminFetch('/api/admin/accounting/credit-notes')}catch{message.value='Unable to load credit notes.'}finally{busy.value=false}
+})
 </script>
 <style scoped>
 section{@apply space-y-3 rounded-xl border bg-white p-5}
