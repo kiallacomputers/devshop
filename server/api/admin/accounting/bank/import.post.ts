@@ -81,7 +81,9 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const match=data?.length?await supabase.rpc('match_imported_payments',{bank:bankId,ids:data.map((row:any)=>row.id)}):{data:0,error:null}
   return {
+    matched:match.data||0,matchWarning:!!match.error,
     imported: (data || []).length,
     skipped: inserts.length - (data || []).length,
   };

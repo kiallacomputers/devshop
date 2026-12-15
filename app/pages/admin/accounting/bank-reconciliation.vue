@@ -303,7 +303,7 @@ async function importCsv(e:any){
       balanceMessage=` Actual bank balance updated to ${money(parsed.latestBalance)} from the latest NAB transaction.`
     }
 
-    notice.value=`Imported ${r.imported} transaction(s); ${r.skipped} duplicate/invalid row(s) skipped.${balanceMessage}`
+    notice.value=`Imported ${r.imported} transaction(s). ${r.matched} matched automatically. ${r.skipped} duplicate/invalid row(s) skipped. ${r.matchWarning?"Automatic matching unavailable. Review unmatched rows.":""}${balanceMessage}`
     await loadTransactions()
   }catch(x:any){
     err.value=x?.data?.statusMessage||x?.statusMessage||x.message

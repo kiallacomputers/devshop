@@ -14,6 +14,7 @@
       <div class="flex flex-wrap gap-2">
         <button type="button" class="primary" :disabled="creating" @click="startInvoice">+ Create Invoice</button>
         <NuxtLink to="/admin/accounting/payment-settings" class="secondary">Payment Settings</NuxtLink>
+        <NuxtLink to="/admin/accounting/reminders" class="secondary">Payment reminders</NuxtLink>
         <NuxtLink to="/admin/accounting/receivables" class="secondary">Accounts Receivable</NuxtLink>
         <button type="button" class="secondary" :disabled="loading" @click="load">
           {{ loading ? 'Refreshing…' : 'Refresh' }}
@@ -554,7 +555,7 @@ const paymentError = ref('')
 const saving = ref(false)
 const form = reactive({
   amount: 0,
-  payment_date: new Date().toISOString().slice(0, 10),
+  payment_date: new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date()),
   payment_method: 'Bank Transfer',
   reference: '',
   notes: '',
@@ -562,7 +563,7 @@ const form = reactive({
 
 const money = (v: any) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Number(v || 0))
 const date = formatSalesDate
-const balance = (i: any) => Math.max(0, Math.round((Number(i.total || 0) - Number(i.paid_amount || 0)) * 100) / 100)
+const balance = (i: any) => i.status!=='issued'?0:Math.max(0, Math.round((Number(i.total || 0) - Number(i.paid_amount || 0)) * 100) / 100)
 const customerName = (i: any) => i.customer_name || i.customer_email || 'Unknown Customer'
 
 function isOverdue(i: any) {
@@ -570,29 +571,32 @@ function isOverdue(i: any) {
   if (String(i.status || '').toLowerCase() === 'overdue') return true
   if (!i.due_date) return false
   const due = new Date(`${String(i.due_date).slice(0, 10)}T00:00:00`)
-  const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00`)
+  const today = new Date(`${new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date())}T00:00:00`)
   return due < today
 }
 
 function statusLabel(i: any) {
-  if (balance(i) <= 0 || String(i.status || '').toLowerCase() === 'paid') return 'Paid'
+  if(i.status==='void')return 'Void'
+  if(i.status==='draft')return 'Draft'
+  if (i.status === 'paid') return 'Paid'
   if (isOverdue(i)) return Number(i.paid_amount || 0) > 0 ? 'Part Paid · Overdue' : 'Overdue'
   if (Number(i.paid_amount || 0) > 0 || String(i.status || '').toLowerCase() === 'part_paid') return 'Part Paid'
   return 'Unpaid'
 }
 
 function statusClass(i: any) {
-  if (balance(i) <= 0 || String(i.status || '').toLowerCase() === 'paid') return 'paid'
+  if(['draft','void'].includes(i.status))return 'neutral'
+  if (i.status === 'paid') return 'paid'
   if (isOverdue(i)) return 'overdue'
   if (Number(i.paid_amount || 0) > 0 || String(i.status || '').toLowerCase() === 'part_paid') return 'part'
   return 'open'
 }
 
-const paidInvoices = computed(() => invoices.value.filter((i) => balance(i) <= 0 || String(i.status || '').toLowerCase() === 'paid'))
+const paidInvoices = computed(() => invoices.value.filter((i) => i.status === 'paid'))
 const partPaidInvoices = computed(() => invoices.value.filter((i) => balance(i) > 0 && Number(i.paid_amount || 0) > 0))
 const overdueInvoices = computed(() => invoices.value.filter(isOverdue))
 const unpaidInvoices = computed(() => invoices.value.filter((i) => balance(i) > 0 && Number(i.paid_amount || 0) <= 0))
-const invoiceTotal = computed(() => invoices.value.reduce((n, i) => n + Number(i.total || 0), 0))
+const invoiceTotal = computed(() => invoices.value.filter(i=>['issued','paid'].includes(i.status)).reduce((n, i) => n + Number(i.total || 0), 0))
 const unpaidTotal = computed(() => unpaidInvoices.value.reduce((n, i) => n + balance(i), 0))
 const partPaidTotal = computed(() => partPaidInvoices.value.reduce((n, i) => n + balance(i), 0))
 const overdueTotal = computed(() => overdueInvoices.value.reduce((n, i) => n + balance(i), 0))
@@ -604,7 +608,7 @@ const filteredInvoices = computed(() => {
     .filter((i) => {
       if (filter.value === 'unpaid' && !(balance(i) > 0 && Number(i.paid_amount || 0) <= 0)) return false
       if (filter.value === 'part_paid' && !(balance(i) > 0 && Number(i.paid_amount || 0) > 0)) return false
-      if (filter.value === 'paid' && !(balance(i) <= 0 || String(i.status || '').toLowerCase() === 'paid')) return false
+      if (filter.value === 'paid' && !(i.status === 'paid')) return false
       if (filter.value === 'overdue' && !isOverdue(i)) return false
 
       const invoiceDate = String(i.invoice_date || '').slice(0, 10)
@@ -696,7 +700,7 @@ const validPayment = computed(() => {
 function openPayment() {
   if (!selectedInvoice.value || balance(selectedInvoice.value) <= 0) return
   form.amount = balance(selectedInvoice.value)
-  form.payment_date = new Date().toISOString().slice(0, 10)
+  form.payment_date = new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date())
   form.payment_method = 'Bank Transfer'
   form.reference = ''
   form.notes = ''

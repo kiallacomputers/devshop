@@ -1,0 +1,44 @@
+begin;
+set local role service_role;
+do $$
+declare k bigint; d date:=(now() at time zone 'Australia/Sydney')::date; actor uuid:=gen_random_uuid(); addr text:='qa@example.invalid'; n integer; z jsonb;
+ j bigint; bank bigint; tx bigint; debit_account bigint; tx2 bigint;
+begin
+ select count(*) into n from devkc_email_outbox;
+ insert into accounting_invoices(customer_name,customer_email,invoice_date,due_date,status,total,subtotal,gst_amount,paid_amount)
+ values('QA',addr,d-40,d,'issued',110,100,10,30) returning id into k;
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Due today';end if;
+ update accounting_invoices set due_date=d-7 where id=k;
+ z:=devkc_reminder(k,'preview',actor);
+ if (z->>'balance')::numeric<>80 or z->>'body' not like '%$80.00%' then raise exception 'Wrong amount';end if;
+ perform devkc_reminder(k,'pause',actor);
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Paused';end if;
+ perform devkc_reminder(k,'snooze',actor);
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Snoozed';end if;
+ perform devkc_reminder(k,'resume',actor);
+ if devkc_reminder(k,'manual',actor,110,d-7,addr)?'simulated' then raise exception 'Stale balance';end if;
+ if not (devkc_reminder(k,'auto')?'simulated') then raise exception 'No scheduled reminder';end if;
+ perform devkc_reminder(k,'auto');perform devkc_reminder(k,'manual',actor,80,d-7,addr);
+ if (select count(*) from devkc_email_outbox)<>n+1 or not exists(select from invoice_reminders where invoice_id=k and stage=7 and balance=80) then raise exception 'Duplicate or incorrect reminder';end if;
+ update invoice_reminders set reminder_day=d-6 where invoice_id=k;
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Duplicate stage';end if;
+ update accounting_invoices set due_date=d-14,customer_email=null where id=k;
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Missing address';end if;
+ update accounting_invoices set customer_email=addr where id=k;
+ if not (devkc_reminder(k,'manual',actor,80,d-14,addr)?'simulated') then raise exception 'Missing manual reminder';end if;
+ update accounting_invoices set paid_amount=110,status='paid' where id=k;
+ if devkc_reminder(k,'auto')?'simulated' then raise exception 'Paid';end if;
+select id,accounting_account_id into strict bank,debit_account from accounting_bank_accounts where active order by id limit 1;
+insert into accounting_journals(journal_date,description,status) values(d,'Sandbox matching QA','posted') returning id into j;
+insert into accounting_journal_lines(journal_id,account_id,description,debit,credit,sort_order) values(j,debit_account,'Test payment',30,0,0);
+insert into accounting_customer_payments(invoice_id,amount,payment_date,payment_method,reference,journal_id) values(k,30,d,'Bank Transfer','QA-EXACT-1501',j);
+insert into accounting_bank_transactions(bank_account_id,transaction_date,amount,description,reference,import_key) values(bank,d,30,'QA','qa-exact-1501','qa-test-1') returning id into tx;
+insert into accounting_bank_transactions(bank_account_id,transaction_date,amount,description,reference,import_key) values(bank,d,30,'QA','QA-EXACT-1501','qa-test-2') returning id into tx2;
+if match_imported_payments(bank,array[tx,tx2])<>0 then raise exception 'Ambiguity';end if;
+update accounting_bank_transactions set amount=-30 where id=tx2;
+if match_imported_payments(bank,array[tx,tx2])<>1 then raise exception 'Match count';end if;
+if not exists(select from accounting_bank_transactions where id=tx and status='matched' and journal_id=j) then raise exception 'Exact matching';end if;
+if match_imported_payments(bank,array[tx,tx2])<>0 then raise exception 'Double match';end if;
+end $$;
+select 'Reminder and exact bank matching checks passed' result;
+rollback;

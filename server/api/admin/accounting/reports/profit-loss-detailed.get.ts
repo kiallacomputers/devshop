@@ -3,11 +3,17 @@ const n=(v:any)=>Number(v||0); const r2=(v:number)=>Math.round((v+Number.EPSILON
 const monthKey=(d:string)=>String(d||'').slice(0,7);
 export default defineEventHandler(async(event)=>{
   await requireSuperAdmin(event); const q=getQuery(event); const now=new Date();
-  const start=String(q.start||`${now.getFullYear()}-07-01`), end=String(q.end||now.toISOString().slice(0,10)); const s=getAdminSupabase();
-  const {data,error}=await s.from('accounting_journal_lines').select('id,description,debit,credit,accounting_accounts(id,code,name,account_type),accounting_journals!inner(id,journal_date,status,reference,description,source_type,source_id)').eq('accounting_journals.status','posted').gte('accounting_journals.journal_date',start).lte('accounting_journals.journal_date',end).order('id');
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(now)
+  const start=String(q.start||String(Number(today.slice(0,4))-(Number(today.slice(5,7))<7?1:0))+'-07-01'), end=String(q.end||today); const s=getAdminSupabase();
+  const lines:any[]=[]
+  for(let offset=0;;offset+=500){
+  const {data,error}=await s.from('accounting_journal_lines').select('id,description,debit,credit,accounting_accounts(id,code,name,account_type),accounting_journals!inner(id,journal_date,status,reference,description,source_type,source_id)').eq('accounting_journals.status','posted').gte('accounting_journals.journal_date',start).lte('accounting_journals.journal_date',end).order('id').range(offset,offset+499);
   if(error) throw createError({statusCode:500,statusMessage:error.message});
+  lines.push(...(data||[]))
+  if(!data||data.length<500)break
+  }
   const map=new Map<string,any>(); const months=new Map<string,{income:number,cogs:number,operating_expenses:number}>(); const transactions:any[]=[];
-  for(const line of data||[]){ const a:any=(line as any).accounting_accounts; const j:any=(line as any).accounting_journals; if(!a||!j)continue; const type=String(a.account_type||'').toLowerCase(); const code=String(a.code||'');
+  for(const line of lines){ const a:any=(line as any).accounting_accounts; const j:any=(line as any).accounting_journals; if(!a||!j)continue; const type=String(a.account_type||'').toLowerCase(); const code=String(a.code||'');
     const isIncome=['income','revenue'].includes(type); const isExpense=['expense','cost_of_sales','cost of sales','cogs'].includes(type); if(!isIncome&&!isExpense)continue;
     const raw=isIncome?n((line as any).credit)-n((line as any).debit):n((line as any).debit)-n((line as any).credit);
     const isCogs=isExpense && (['cost_of_sales','cost of sales','cogs'].includes(type)||code==='5000'||/cost of goods|cogs/i.test(String(a.name||'')));

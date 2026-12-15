@@ -12,7 +12,8 @@
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <NuxtLink to="/admin/accounting/invoices" class="primary">Sales &amp; Invoices</NuxtLink>
+        <NuxtLink to="/admin/accounting/reminders" class="primary">Reminders &amp; statements</NuxtLink>
+        <NuxtLink to="/admin/accounting/invoices" class="secondary">Sales &amp; Invoices</NuxtLink>
         <button type="button" class="secondary" :disabled="loading" @click="load">
           {{ loading ? 'Refreshing…' : 'Refresh' }}
         </button>
@@ -49,7 +50,7 @@
     <section class="mt-5 grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
       <div class="panel p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 class="text-xl font-black text-slate-950">Receivables Ageing</h2><p class="mt-1 text-sm text-slate-500">Outstanding balances grouped by invoice age.</p></div>
+          <div><h2 class="text-xl font-black text-slate-950">Receivables Ageing</h2><p class="mt-1 text-sm text-slate-500">Outstanding balances grouped by days past due.</p></div>
           <button v-if="ageFilter" type="button" class="text-sm font-black text-blue-600 hover:underline" @click="ageFilter = ''">Clear ageing filter</button>
         </div>
         <div class="mt-4 grid gap-3 sm:grid-cols-5">
@@ -275,22 +276,22 @@ const selectedInvoice = ref<any>(null)
 const paymentOpen = ref(false)
 const paymentSaving = ref(false)
 const paymentError = ref('')
-const payment = reactive({ amount: 0, payment_date: new Date().toISOString().slice(0,10), payment_method: 'Bank Transfer', reference: '', notes: '' })
+const payment = reactive({ amount: 0, payment_date: new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date()), payment_method: 'Bank Transfer', reference: '', notes: '' })
 
 const money=(v:any)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(Number(v||0))
-const date = formatSalesDate
-const balance=(i:any)=>Math.max(0,Math.round((Number(i.total||0)-Number(i.paid_amount||0))*100)/100)
+const date = (v:any)=>v?formatSalesDate(v):'—'
+const balance=(i:any)=>i.status!=='issued'?0:Math.max(0,Math.round((Number(i.total||0)-Number(i.paid_amount||0))*100)/100)
 const customerDisplay=(i:any)=>i.customer_name||i.customer_email||'Unknown Customer'
-const dueDate=(i:any)=>i.due_date||i.invoice_date
+const dueDate=(i:any)=>i.due_date||null
 
-const today=()=>new Date(`${new Date().toISOString().slice(0,10)}T00:00:00`)
-const ageDays=(i:any)=>{if(!i.invoice_date)return 0;return Math.max(0,Math.floor((today().getTime()-new Date(`${String(i.invoice_date).slice(0,10)}T00:00:00`).getTime())/86400000))}
+const today=()=>new Date(`${new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date())}T00:00:00`)
+const ageDays=(i:any)=>Math.max(0,-Number(daysUntilDue(i)||0))
 const daysUntilDue=(i:any)=>{if(!dueDate(i))return null;return Math.round((new Date(`${String(dueDate(i)).slice(0,10)}T00:00:00`).getTime()-today().getTime())/86400000)}
 const isOverdue=(i:any)=>balance(i)>0 && daysUntilDue(i)!==null && Number(daysUntilDue(i))<0
 const isDueWithin=(i:any,d:number)=>{const x=daysUntilDue(i);return balance(i)>0&&x!==null&&x>=0&&x<=d}
 const isDueThisMonth=(i:any)=>{if(!dueDate(i)||balance(i)<=0)return false;const d=new Date(`${String(dueDate(i)).slice(0,10)}T00:00:00`),n=today();return d>=n&&d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()}
-const bucket=(i:any)=>{const a=ageDays(i);if(a<=0)return'current';if(a<=30)return'1-30';if(a<=60)return'31-60';if(a<=90)return'61-90';return'90+'}
-const ageLabel=(i:any)=>bucket(i)==='current'?'Current':`${bucket(i)} days`
+const bucket=(i:any)=>{if(!i.due_date)return 'undated';const a=ageDays(i);if(a<=0)return'current';if(a<=30)return'1-30';if(a<=60)return'31-60';if(a<=90)return'61-90';return'90+'}
+const ageLabel=(i:any)=>!i.due_date?'No due date':bucket(i)==='current'?'Current':`${bucket(i)} days`
 const displayStatus=(i:any)=>balance(i)<=0?'Paid':isOverdue(i)?(Number(i.paid_amount||0)>0?'Part Paid · Overdue':'Overdue'):(Number(i.paid_amount||0)>0?'Part Paid':'Current')
 const statusClass=(i:any)=>balance(i)<=0?'paid':isOverdue(i)?'overdue':Number(i.paid_amount||0)>0?'part':'open'
 const dueText=(i:any)=>{const d=daysUntilDue(i);if(d===null)return'No due date';if(d<0)return`${Math.abs(d)} day${Math.abs(d)===1?'':'s'} overdue`;if(d===0)return'Due today';return`Due in ${d} day${d===1?'':'s'}`}
@@ -305,7 +306,7 @@ const overdueTotal=computed(()=>overdueInvoices.value.reduce((s,i)=>s+balance(i)
 const due7Total=computed(()=>due7Invoices.value.reduce((s,i)=>s+balance(i),0))
 const dueMonthTotal=computed(()=>dueMonthInvoices.value.reduce((s,i)=>s+balance(i),0))
 
-const ageingCards=computed(()=>[['current','Current'],['1-30','1–30 Days'],['31-60','31–60 Days'],['61-90','61–90 Days'],['90+','90+ Days']].map(([key,label])=>{const rows=openInvoices.value.filter(i=>bucket(i)===key);return{key,label,value:rows.reduce((s,i)=>s+balance(i),0),count:rows.length}}))
+const ageingCards=computed(()=>[['current','Current'],['1-30','1–30 Days'],['31-60','31–60 Days'],['61-90','61–90 Days'],['90+','91+ Days'],['undated','Undated']].map(([key,label])=>{const rows=openInvoices.value.filter(i=>bucket(i)===key);return{key,label,value:rows.reduce((s,i)=>s+balance(i),0),count:rows.length}}))
 
 const customerKey=(i:any)=>String(i.customer_id||i.customer_email||i.customer_name||'unknown')
 const customerGroups=computed(()=>{const m=new Map<string,any>();for(const i of openInvoices.value){const id=customerKey(i);if(!m.has(id))m.set(id,{id,name:customerDisplay(i),invoices:[],total:0,overdueCount:0});const g=m.get(id);g.invoices.push(i);g.total+=balance(i);if(isOverdue(i))g.overdueCount++}return[...m.values()].sort((a,b)=>b.total-a.total)})
@@ -332,7 +333,7 @@ function openInvoice(i:any){selectedInvoice.value=i}
 function closeInvoice(){if(!paymentOpen.value)selectedInvoice.value=null}
 const balanceAfterPayment=computed(()=>selectedInvoice.value?Math.max(0,Math.round((balance(selectedInvoice.value)-Number(payment.amount||0))*100)/100):0)
 const validPayment=computed(()=>selectedInvoice.value&&Number(payment.amount)>0&&Number(payment.amount)<=balance(selectedInvoice.value)&&Boolean(payment.payment_date))
-function openPayment(){if(!selectedInvoice.value||balance(selectedInvoice.value)<=0)return;payment.amount=balance(selectedInvoice.value);payment.payment_date=new Date().toISOString().slice(0,10);payment.payment_method='Bank Transfer';payment.reference='';payment.notes='';paymentError.value='';paymentOpen.value=true}
+function openPayment(){if(!selectedInvoice.value||balance(selectedInvoice.value)<=0)return;payment.amount=balance(selectedInvoice.value);payment.payment_date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney'}).format(new Date());payment.payment_method='Bank Transfer';payment.reference='';payment.notes='';paymentError.value='';paymentOpen.value=true}
 function closePayment(){if(!paymentSaving.value){paymentOpen.value=false;paymentError.value=''}}
 
 async function savePayment(){if(!selectedInvoice.value||!validPayment.value)return;const id=Number(selectedInvoice.value.id),amount=Number(payment.amount);paymentSaving.value=true;paymentError.value='';try{
