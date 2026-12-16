@@ -191,28 +191,35 @@ export function buildInvoicePdf(order: InvoiceData): Buffer {
     const qty = Number(item.quantity || 0);
     const unit = Number(item.price || 0);
     const subtotal = item.line_total ?? qty * unit;
-    const nameLines = wrap(String(item.product_name || "Product"), 52);
-    const rowHeight = Math.max(18, nameLines.length * 12 + 4);
-    const previousPage = pageIndex;
-    ensure(rowHeight + 22);
+    const nameLines = String(item.product_name || "Product").split(/\r\n?|\n/)
+      .flatMap(part => wrap(part, 36))
+      .flatMap(part => part.match(/.{1,36}/gu) || [""]);
+    for (let offset = 0; offset < nameLines.length; offset += 40) {
+      const batch = nameLines.slice(offset, offset + 40);
+      const rowHeight = Math.max(18, batch.length * 12 + 4);
+      const previousPage = pageIndex;
+      ensure(rowHeight + 22);
 
-    if (pageIndex !== previousPage) {
-      setFont("F2", 10);
-      text(left, y, "ITEM");
-      text(360, y, "QTY");
-      text(405, y, "UNIT");
-      text(490, y, "TOTAL");
-      y -= 8;
-      line(left, y, right, y);
-      y -= 18;
+      if (pageIndex !== previousPage) {
+        setFont("F2", 10);
+        text(left, y, "ITEM");
+        text(360, y, "QTY");
+        text(405, y, "UNIT");
+        text(490, y, "TOTAL");
+        y -= 8;
+        line(left, y, right, y);
+        y -= 18;
+      }
+
+      setFont("F1", 9);
+      batch.forEach((name, index) => text(left, y - index * 12, name));
+      if (!offset) {
+        text(368, y, qty);
+        text(405, y, money(unit));
+        text(485, y, money(subtotal));
+      }
+      y -= rowHeight;
     }
-
-    setFont("F1", 9);
-    nameLines.forEach((name, index) => text(left, y - index * 12, name));
-    text(368, y, qty);
-    text(405, y, money(unit));
-    text(485, y, money(subtotal));
-    y -= rowHeight;
     line(left, y, right, y);
     y -= 10;
   }

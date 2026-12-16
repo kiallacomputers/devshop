@@ -25,7 +25,7 @@
     <form v-if="creating" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" @submit.prevent="issueInvoice">
       <fieldset :disabled="issuing" class="min-w-0 space-y-4 text-sm font-semibold text-slate-700">
         <legend class="text-xl font-black text-slate-950">Create invoice</legend>
-        <p class="text-slate-500">Type a name or SKU to find a product, or enter a service description. Direct invoices do not change stock. Prices include GST. Payment terms come from Payment Settings.</p>
+        <p class="text-slate-500">Choose Labour ($120/hr incl. GST), search by product or SKU, or enter a custom description. Direct invoices do not change stock. Prices include GST. Payment terms come from Payment Settings.</p>
         <div class="grid gap-3 md:grid-cols-3">
           <label>Use saved details
             <select class="input" v-model="customerIndex" @change="fillCustomer">
@@ -37,10 +37,10 @@
           <label>Email<input class="input" type="email" v-model.trim="billEmail" required maxlength="254"></label>
         </div>
         <div v-for="(line,index) in billLines" :key="line.key" class="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-[1fr_6rem_9rem_8rem_auto]">
-          <div class="relative col-span-2 min-w-0 md:col-span-1">
+          <div v-if="!line.labour" class="relative col-span-2 min-w-0 md:col-span-1">
             <label :for="'desc-'+line.key">Description</label>
             <input :id="'desc-'+line.key" class="input" :value="line.description" required maxlength="250"
-              placeholder="Search products or enter a description" autocomplete="off"
+              placeholder="Labour, product, SKU or description" autocomplete="off"
               role="combobox" aria-autocomplete="list" :aria-expanded="picker===line.key && matches.length>0"
               :aria-controls="picker===line.key ? 'results-'+line.key : undefined"
               :aria-activedescendant="picker===line.key && activeMatch>=0 ? 'match-'+line.key+'-'+activeMatch : undefined"
@@ -48,19 +48,28 @@
               @keydown="navigateMatches(line,$event)">
             <div v-if="picker===line.key" class="absolute inset-x-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl" @mousedown.prevent>
               <p v-if="productNotice" role="status" class="p-3 text-slate-500">{{ productNotice }}</p>
-              <div role="listbox" aria-label="Online products" :id="'results-'+line.key">
+              <div role="listbox" aria-label="Labour and products" :id="'results-'+line.key">
                 <div v-for="(p,n) in matches" :key="p.id" role="option" :aria-selected="activeMatch===n"
                   :id="'match-'+line.key+'-'+n" @click="chooseProduct(line,p)"
                   class="flex cursor-pointer items-center justify-between gap-2 border-b border-slate-100 p-3 hover:bg-blue-50"
                   :class="{'bg-blue-100':activeMatch===n}">
-                  <span class="min-w-0 break-words">{{ p.name }}<span class="block text-xs font-normal text-slate-500">{{ p.product_code }} · Local stock {{ p.stock ?? 0 }}</span></span>
+                  <span class="min-w-0 break-words">{{ p.name }}<span class="block text-xs font-normal text-slate-500">{{ p.labour ? 'Per hour incl. GST' : (p.product_code || '') + ' · Local stock ' + (p.stock ?? 0) }}</span></span>
                   <strong class="shrink-0 text-blue-700">{{ money(p.price) }}</strong>
                 </div>
               </div>
             </div>
           </div>
-          <label>Qty<input class="input" type="number" required min="1" max="9999" step="1" v-model.number="line.qty"></label>
-          <label>Unit price ($)<input class="input" type="number" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" v-model="line.price"></label>
+          <div v-else class="col-span-2 min-w-0 md:col-span-1">
+            <div class="flex justify-between gap-2">
+              <label :for="'notes-'+line.key">Labour · Work performed</label>
+              <button v-if="!line.notes" type="button" class="text-sm text-blue-700" @click="Object.assign(line,blankLine())">Change item</button>
+            </div>
+            <textarea :id="'notes-'+line.key" v-model="line.notes" class="input w-full resize-y" rows="4" maxlength="1000"
+              style="min-height:7rem" placeholder="Describe the work for the customer. Press Enter for a new line."></textarea>
+            <small class="text-slate-500">Shown on the invoice · {{ line.notes.length }}/1000</small>
+          </div>
+          <label>{{ line.labour ? 'Hours' : 'Qty' }}<input class="input" type="number" required :min="line.labour ? 0.01 : 1" max="9999" :step="line.labour ? 0.01 : 1" v-model.number="line.qty"></label>
+          <label>{{ line.labour ? 'Rate ($/hr inc.)' : 'Unit price ($)' }}<input :readonly="line.labour" class="input" type="number" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" v-model="line.price"></label>
           <strong class="py-3 md:text-right">{{ money(lineCents(line)/100) }}</strong>
           <button type="button" class="py-3 text-red-700 disabled:opacity-40" :disabled="billLines.length===1" @click="billLines.splice(index,1)">Remove</button>
         </div>
@@ -309,7 +318,7 @@
                   <thead><tr><th>Description</th><th>SKU</th><th class="text-right">Qty</th><th class="text-right">Unit Price</th><th class="text-right">GST</th><th class="text-right">Total</th></tr></thead>
                   <tbody>
                     <tr v-for="line in selectedInvoice.accounting_invoice_lines || []" :key="line.id">
-                      <td>{{ line.description || '—' }}</td><td>{{ line.sku || '—' }}</td><td class="text-right">{{ line.quantity }}</td>
+                      <td class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ line.description || '—' }}</td><td>{{ line.sku || '—' }}</td><td class="text-right">{{ line.quantity }}</td>
                       <td class="text-right">{{ money(line.unit_price) }}</td><td class="text-right">{{ money(line.gst_amount) }}</td><td class="text-right font-black">{{ money(line.line_total) }}</td>
                     </tr>
                     <tr v-if="!(selectedInvoice.accounting_invoice_lines || []).length"><td colspan="6" class="p-8 text-center text-slate-500">No invoice line detail is available.</td></tr>
@@ -408,7 +417,7 @@ const creating = ref(false), issuing = ref(false), billError = ref('')
 const customers = ref<any[]>([]), customerIndex = ref(-1)
 const billName = ref(''), billEmail = ref('')
 let issueKey = ''
-type InvoiceProduct = {id:number;name:string;product_code:string|null;price:number|string;stock:number|null}
+type InvoiceProduct = {labour?:boolean;id:number;name:string;product_code:string|null;price:number|string;stock:number|null}
 const picker = ref(''), activeMatch = ref(-1), productNotice = ref('')
 const matches = ref<InvoiceProduct[]>([])
 let lookupVersion=0
@@ -434,19 +443,25 @@ function describeLine(line:InvoiceLine,event:Event){
 function searchProducts(line:InvoiceLine){
   const query=line.description.trim()
   closeMatches(picker.value)
-  if(line.product || query.length<2) return
+  if(line.product || line.labour) return
+  const offerLabour=['labour','labor','hourly','service'].some(word=>word.startsWith(query.toLowerCase()))
+  if(!offerLabour && query.length<2) return
   picker.value=line.key
   clearTimeout(lookupTimer)
   const version=++lookupVersion
-  matches.value=[]
+  const services:InvoiceProduct[]=offerLabour ? [{labour:true,id:-1,name:'Labour',price:120,product_code:null,stock:null}] : []
+  matches.value=services
+  productNotice.value=''
+  if(query.length<2) return
+  if(offerLabour) activeMatch.value=0
   productNotice.value='Searching…'
   lookupTimer=setTimeout(async()=>{
     try {
       const rows=await adminFetch('/api/admin/accounting/invoice-products?q='+encodeURIComponent(query)) as InvoiceProduct[]
       if(version!==lookupVersion) return
-      matches.value=rows
+      matches.value=[...services,...rows]
       productNotice.value=''
-      if(!rows.length) closeMatches(line.key)
+      if(!matches.value.length) closeMatches(line.key)
     } catch {
       if(version===lookupVersion) productNotice.value='Catalogue unavailable. Try again.'
     }
@@ -475,14 +490,20 @@ function navigateMatches(line:InvoiceLine,event:KeyboardEvent){
   }
 }
 function chooseProduct(line:InvoiceLine,product:InvoiceProduct){
+  if(product.labour){
+    Object.assign(line,{product:null,labour:true,description:'Labour (hours)',price:120,qty:1})
+    closeMatches(line.key)
+    nextTick(()=>document.getElementById('notes-'+line.key)?.focus())
+    return
+  }
   line.product=product
   line.description=product.name.slice(0,250)
   line.price=Number(product.price)
   closeMatches(line.key)
 }
-const blankLine = () => ({key:crypto.randomUUID(),product:null as InvoiceProduct|null,description:'',qty:1,price:'' as string | number})
+const blankLine = () => ({key:crypto.randomUUID(),labour:false,notes:'',product:null as InvoiceProduct|null,description:'',qty:1,price:'' as string | number})
 const billLines = ref<ReturnType<typeof blankLine>[]>([])
-const lineCents = (l:ReturnType<typeof blankLine>) => Math.round(Number(l.price)*100)*Number(l.qty)
+const lineCents = (l:ReturnType<typeof blankLine>) => Math.round(Math.round(Number(l.price)*100)*Number(l.qty))
 const billTotal = computed(()=>billLines.value.reduce((n,l)=>n+lineCents(l),0))
 const billGST = computed(()=>billLines.value.reduce((n,l)=>n+Math.round(lineCents(l)/11),0))
 
@@ -513,7 +534,7 @@ async function issueInvoice(){
   }
   issuing.value=true
   const body={key:issueKey,name:billName.value,email:billEmail.value,
-    lines:billLines.value.map(l=>({product_id:l.product?.id ?? null,description:l.description.trim(),qty:Number(l.qty),cents:Math.round(Number(l.price)*100)}))}
+    lines:billLines.value.map(l=>({product_id:l.product?.id ?? null,labour:l.labour,description:[l.description.trim(),l.notes.trim()].filter(Boolean).join('\n'),qty:Number(l.qty),cents:Math.round(Number(l.price)*100)}))}
   try {
     if(!await dialog.confirm(`Issue ${money(billTotal.value/100)} to ${body.name}? This posts the sale to accounting. No email will be sent.`,
       {title:'Issue invoice',confirmText:'Issue Invoice'})) return

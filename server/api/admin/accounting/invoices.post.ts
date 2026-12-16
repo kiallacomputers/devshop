@@ -7,11 +7,13 @@ export default defineEventHandler(async event => {
     || typeof b.name !== 'string' || !b.name.trim() || b.name.length > 160
     || typeof b.email !== 'string' || b.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)
     || !Array.isArray(b.lines) || !b.lines.length || b.lines.length > 50
-    || b.lines.some((l:any) => typeof l?.description !== 'string' || !l.description.trim() || l.description.length > 250
+    || b.lines.some((l:any) => typeof l?.description !== 'string' || !l.description.trim() || l.description.length > (l.labour === true ? 1024 : 250)
       || (l.product_id != null && (!Number.isSafeInteger(l.product_id) || l.product_id < 1))
-      || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 9999
+      || l.qty > 9999 || (l.labour === true
+        ? l.product_id != null || l.cents !== 12000 || !Number.isFinite(l.qty) || l.qty < 0.01 || Number(l.qty.toFixed(2)) !== l.qty
+        : !Number.isInteger(l.qty) || l.qty < 1 || (l.labour != null && l.labour !== false))
       || !Number.isInteger(l.cents) || l.cents < 1 || l.cents > 99999999)
-    || b.lines.reduce((s:number,l:any)=>s+l.qty*l.cents,0)>999999999) {
+    || b.lines.reduce((s:number,l:any)=>s+Math.round(l.qty*l.cents),0)>999999999) {
     throw createError({statusCode:400,statusMessage:'Check customer details, quantities and prices.'})
   }
   const db = getAdminSupabase()

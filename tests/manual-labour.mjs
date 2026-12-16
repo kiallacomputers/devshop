@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {stripTypeScriptTypes} from 'node:module'
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+const page=read('app/pages/admin/accounting/invoices.vue')
+const logic=page.slice(page.indexOf('type InvoiceProduct ='),page.indexOf('function fillCustomer'))
+const load = new Function('ref','computed','nextTick',stripTypeScriptTypes(logic)+';return {blankLine,searchProducts,matches,navigateMatches,lineCents,chooseProduct}')
+const ui=load(value=>({value}),fn=>fn,()=>{})
+const line=ui.blankLine()
+line.description='labour'
+ui.searchProducts(line)
+ui.navigateMatches(line,{key:'Enter',preventDefault(){}})
+assert.equal(line.product,null)
+assert.equal(line.labour,true)
+assert.equal(line.price,120)
+line.qty=1.5
+assert.equal(ui.lineCents(line),18000)
+line.notes='Checked drive\nInstalled SSD'
+const serialize=new Function('billLines','return '+page.match(/lines:(billLines.value.map.+)\}/)[1])
+const [item]=serialize({value:[line]})
+assert.equal(item.description,'Labour (hours)\nChecked drive\nInstalled SSD')
+const api=read('server/api/admin/accounting/invoices.post.ts')
+const valid=new Function('b','return !('+stripTypeScriptTypes(api.slice(api.indexOf('if (!b')+4,api.indexOf(') {\n    throw')))+')')
+const check=l=>valid({name:'QA',email:'qa@example.invalid',key:crypto.randomUUID(),lines:[l]})
+assert.ok(check(item))
+assert.ok(!check({...item,qty:1.555}))
+assert.ok(!check({...item,product_id:1}))
+assert.ok(!check({...item,cents:100}))
+assert.ok(check({...item,qty:0.25}))
+assert.ok(check({...item,labour:false,product_id:1,qty:1}))
+assert.ok(!check({...item,labour:false,product_id:1}))
+const src=read('server/utils/invoicePdf.ts').replace(/^import .*$/m,'').replaceAll('export ','')
+const build=new Function('formatSalesDate',stripTypeScriptTypes(src)+';return buildInvoicePdf')(()=> '16-12-2026')
+const pdf=build({id:123,total:180,items:[{product_name:item.description+'\n'+'work\n'.repeat(110)+'Final check',quantity:1.5,price:120}]}).toString('latin1')
+for(const label of ['Checked drive','Installed SSD','Final check','1.5'])assert.equal(pdf.split('('+label+') Tj').length,2)
+assert.equal(pdf.split('(work) Tj').length,111)
+console.log('Labour selection, validation, multiline notes and paginated PDF passed')
