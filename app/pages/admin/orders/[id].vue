@@ -104,7 +104,8 @@
                 </dt>
 
                 <dd class="mt-1 break-all font-semibold text-slate-800">
-                  {{ order.customer_email || "Not provided" }}
+                  <a v-if="order.customer_email" class="text-blue-700 hover:underline" :href="'mailto:' + order.customer_email">{{ order.customer_email }}</a>
+                  <span v-else>Not provided</span>
                 </dd>
               </div>
 
@@ -292,10 +293,10 @@
           <dl class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
             <div>
               <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Postcode
+                {{ isStorePickup ? "Postcode" : "Deliver to" }}
               </dt>
-              <dd class="mt-1 font-semibold text-slate-800">
-                {{ order.shipping_postcode || "Not available" }}
+              <dd class="mt-1 whitespace-pre-line break-words font-semibold text-slate-800">
+                {{ isStorePickup ? (order.shipping_postcode || "Not available") : deliveryAddress }}
               </dd>
             </div>
 
@@ -600,6 +601,18 @@ const trackingMessage = ref("");
 const isLocalDelivery = computed(() => {
   const code = String(order.value?.shipping_service_code || "").toUpperCase();
   return code.startsWith("LOCAL_") || code === "FREE_DELIVERY" || code === "STORE_PICKUP";
+});
+
+const deliveryAddress = computed(() => {
+  const o = order.value;
+  if (!o) return "";
+  const locality = [o.shipping_suburb, o.shipping_state, o.shipping_postcode]
+    .map(part => part?.trim()).filter(Boolean).join(" ");
+  const lines = [o.shipping_address_line_1, o.shipping_address_line_2, locality]
+    .map(part => part?.trim()).filter(Boolean);
+  if (!lines.length) return "Delivery address unavailable";
+  return [o.shipping_name?.trim() || o.customer_name?.trim(), ...lines, o.shipping_country?.trim()]
+    .filter(Boolean).join("\n");
 });
 
 const isStorePickup = computed(() => String(order.value?.shipping_service_code || "").toUpperCase() === "STORE_PICKUP");
