@@ -599,15 +599,13 @@ const toggleAddon = (group:any, option:any) => {
 };
 
 const effectiveOldPrice = computed(() => Number(selectedVariant.value?.old_price ?? product.value?.old_price ?? product.value?.oldPrice ?? 0));
-const leaderVicStock = computed(() => Math.max(0, Number(product.value?.leader_stock_vic || 0)));
-const leaderOtherStock = computed(() =>
-  ["leader_stock_nsw","leader_stock_qld","leader_stock_sa","leader_stock_wa"]
-    .reduce((sum, key) => sum + Math.max(0, Number(product.value?.[key] || 0)), 0)
-);
 const supplierBackorderText = computed(() => {
-  if (leaderVicStock.value > 0) return "On back order — usually 2–3 business days";
-  if (leaderOtherStock.value > 0) return "On back order — usually 4–7 business days";
-  return "On back order — contact us for ETA";
+  const item = product.value;
+  const age = Date.now() - Date.parse(item?.leader_stock_updated_at || "");
+  const available = ["vic","nsw","qld","sa","wa"].some(state => Number(item?.["leader_stock_" + state]) > 0);
+  return !item?.has_variants && age >= 0 && age < 36 * 3600000 && available
+    ? "Stock available with supplier"
+    : "On back order — contact us for ETA";
 });
 const effectiveStock = computed(() => Number(selectedVariant.value?.stock ?? product.value?.stock ?? 0));
 const addCurrentToCart = () => {

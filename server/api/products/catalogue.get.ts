@@ -13,7 +13,7 @@ export default defineEventHandler(async event => {
   const {data: result,error}=await db.rpc("catalogue_page_ids",{p_categories:ids,p_markup:level.markupPercent,p_standard:standard.markupPercent,p_sort:sort,p_page:page});
   if(error) throw createError({statusCode:500,statusMessage:"Catalogue query failed"});
   if(!result.ids.length) return {products:[],total:result.total,pricingLevel:level.name};
-  const {data,error:loadError}=await db.from("products").select("id,name,slug,product_code,has_variants,blurb,price,oldPrice,stock,leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,active,featured,refurbished,images,category_id,categories(name),buy_price_ex_gst,pricing_level_markup_override_percent,product_variants(id,price,old_price,stock,active)").in("id",result.ids).eq("active",true);
+  const {data,error:loadError}=await db.from("products").select("id,name,slug,product_code,has_variants,blurb,price,oldPrice,stock,leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,leader_stock_updated_at,active,featured,refurbished,images,category_id,categories(name),buy_price_ex_gst,pricing_level_markup_override_percent,product_variants(id,price,old_price,stock,active)").in("id",result.ids).eq("active",true);
   if(loadError) throw createError({statusCode:500,statusMessage:"Catalogue load failed"});
   const rows=new Map((data||[]).map((p:any)=>{
     const {buy_price_ex_gst,pricing_level_markup_override_percent,...safe}=p;
