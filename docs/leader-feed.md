@@ -1,11 +1,7 @@
-# Leader warehouse sync in DevKC
+# DevKC catalogue
 
-Use a SuperAdmin account at /admin/products/supplier-sync. In Leader Data Feed Centre choose the uncompressed CSV with heading and long description. Save its HTTPS link privately as LEADER_FEED_URL in the DevKC Netlify Functions environment. Redeploy and use Test Connection before syncing. Verify the reported match count and confirm dealer prices exclude GST. Do not use an advertised systems price list or session cookie.
+Supplier imports now belong in Accounting. The store uses pg_cron once a day at 19:00 UTC. Review Products → Accounting Sync. A successful run per Sydney date is idempotent. There is no inbound catalogue sync in Accounting.
 
-Test Connection reads the current feed without writes. Sync stock updates five Leader warehouses for active primary links, using variant codes for variations. Unmatched and ambiguous targets are skipped. The whole transaction rolls back below 80% coverage or with zero total stock. Bad prices and malformed quantities stop the feed. No products are created or deactivated. No local stock or retail prices are changed during sync.
+The endpoint is specific to Accounting development. Provision the Accounting publishable key in Vault as accounting_dev_public_key. Provision the reader fingerprint in Accounting using the digest of the generated Vault secret. Never store the reader token in the repository or logs.
 
-Review the latest successful run before approving price changes. Approvals update cost and recalculate selling price using standard markup plus product adjustments, GST and whole-dollar rounding. Skips last one run. A newer successful run supersedes previous pending changes.
-
-After verifying a real feed, enable LEADER_SYNC_ENABLED=true in Functions and redeploy to schedule a daily run at 19:00 UTC. The scheduled function is pinned to the sandbox database and also requires SUPABASE_URL and SUPABASE_SECRET_KEY. Remove the flag and redeploy to pause. Failed runs appear in history when the database is reachable.
-
-Run node tests/leader-feed.mjs for parser and connection checks.
+Existing product IDs and codes must agree. New sale items require explicit publication. The shop retains existing URLs, photos and rich product detail. The first run records existing titles and blurbs as a baseline. Future title and blurb changes, prices and tracked stock are pulled. If shop stock changed independently, review both balances before reconciling. Missing and inactive products are never removed. Unmatched variants are skipped.
