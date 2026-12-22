@@ -40,7 +40,7 @@
                   >
                     <img
                       v-if="currentImage"
-                      :src="currentImage" @error="skipUnavailableImage"
+                      :src="currentImage" @error="skipUnavailableImage" :ref="checkLoadedImage"
                       :alt="product.name"
                       class="h-full w-full object-contain p-4 sm:p-8 lg:p-10 transition-transform duration-300 hover:scale-[1.025]"
                     />
@@ -94,7 +94,7 @@
                     class="h-16 w-16 sm:h-20 sm:w-20 shrink-0 snap-start overflow-hidden rounded-xl border-2 bg-white transition"
                     :class="index === currentImageIndex ? 'border-sky-500 ring-2 ring-sky-100' : 'border-slate-200 hover:border-slate-400'"
                   >
-                    <img loading="lazy" decoding="async" :src="image" @error="skipUnavailableImage" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1.5" />
+                    <img loading="lazy" decoding="async" :src="image" @error="skipUnavailableImage" :ref="checkLoadedImage" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1.5" />
                   </button>
                 </div>
               </div>
@@ -428,7 +428,7 @@
         @pointercancel="endImagePointer"
       >
         <img
-          :src="currentImage" @error="skipUnavailableImage"
+          :src="currentImage" @error="skipUnavailableImage" :ref="checkLoadedImage"
           :alt="product.name"
           class="max-h-full max-w-full select-none object-contain transition-transform duration-100"
           :class="isDraggingImage ? 'cursor-grabbing' : zoomLevel > 1 ? 'cursor-grab' : 'cursor-zoom-in'"
@@ -462,7 +462,7 @@
           :class="index === currentImageIndex ? 'border-sky-400 ring-2 ring-sky-300/50' : 'border-white/40 hover:border-white'"
           @click="goToLightboxImage(index)"
         >
-          <img loading="lazy" decoding="async" :src="image" @error="skipUnavailableImage" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1" />
+          <img loading="lazy" decoding="async" :src="image" @error="skipUnavailableImage" :ref="checkLoadedImage" :alt="`${product.name} image ${index + 1}`" class="h-full w-full object-contain p-1" />
         </button>
       </div>
     </div>
@@ -993,6 +993,12 @@ const sourceGallery = computed(() => {
 
 const unavailableImages = ref(new Set<string>());
 const images = computed(() => sourceGallery.value.filter((url: string) => !unavailableImages.value.has(url)));
+// An SSR image may already have failed before hydration attached its error listener.
+function checkLoadedImage(el: unknown) {
+  if (el instanceof HTMLImageElement && el.complete && !el.naturalWidth && el.getAttribute('src')) {
+    el.dispatchEvent(new Event('error'));
+  }
+}
 function skipUnavailableImage(event: Event) {
   const url = (event.target as HTMLImageElement).getAttribute('src');
   if (!url || !images.value.includes(url)) return;
