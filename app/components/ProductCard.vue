@@ -2,7 +2,7 @@
   <article class="group kc-panel overflow-hidden flex flex-col h-full hover:-translate-y-1 hover:border-cyan-300 hover:shadow-[0_18px_45px_rgba(15,35,64,.11)] transition duration-200">
     <div class="relative aspect-[4/3] bg-gradient-to-b from-slate-50 to-white overflow-hidden">
       <NuxtLink :prefetch-on="{ interaction: true, visibility: false }" :to="`/product/${product.slug}`" class="block h-full">
-        <img v-if="currentImage" :src="currentImage" :alt="product.name" loading="lazy" decoding="async" class="w-full h-full object-contain p-4 sm:p-6 transition-transform duration-300 group-hover:scale-[1.04]" />
+        <img v-if="currentImage" :src="currentImage" @error="skipUnavailableImage" :alt="product.name" loading="lazy" decoding="async" class="w-full h-full object-contain p-4 sm:p-6 transition-transform duration-300 group-hover:scale-[1.04]" />
         <div v-else class="w-full h-full flex items-center justify-center text-sm text-slate-400">No image available</div>
       </NuxtLink>
 
@@ -107,12 +107,22 @@ const supplierBackorderText = computed(() => {
     : "On back order — contact us for ETA";
 });
 const variantStock = computed(() => variantRows.value.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0));
-const images = computed(() => {
+const sourceGallery = computed(() => {
   if (!props.product?.images) return [];
   if (Array.isArray(props.product.images)) return props.product.images.filter(Boolean);
   if (typeof props.product.images === "string") { try { const parsed=JSON.parse(props.product.images); return Array.isArray(parsed) ? parsed.filter(Boolean) : []; } catch { return []; } }
   return [];
 });
+const unavailableImages = ref(new Set());
+const images = computed(() => sourceGallery.value.filter((url) => !unavailableImages.value.has(url)));
+function skipUnavailableImage(event) {
+  const url = event.target.getAttribute('src');
+  if (!url || !images.value.includes(url)) return;
+  const selected = images.value[currentImageIndex.value];
+  unavailableImages.value.add(url);
+  currentImageIndex.value = Math.max(0, images.value.indexOf(selected));
+  
+}
 const currentImage = computed(() => images.value[currentImageIndex.value] || "");
 const nextImage = () => { if (images.value.length > 1) currentImageIndex.value=(currentImageIndex.value+1)%images.value.length; };
 const previousImage = () => { if (images.value.length > 1) currentImageIndex.value=(currentImageIndex.value-1+images.value.length)%images.value.length; };
