@@ -33,7 +33,7 @@ export const storedCustomerPrice = (value: unknown) => {
   return Number.isFinite(n)&&n>0 ? roundMoney(n) : 0;
 };
 
-export async function loadProtectedPrices(products: any[] | null | undefined, level: PricingLevel): Promise<Map<number,number>> {
+export async function loadProtectedPrices(products: any[] | null | undefined, level: PricingLevel, supplierRrps?: Map<number,number>): Promise<Map<number,number>> {
   const ids=[...new Set((products||[]).map(p=>Number(p.id)).filter(id=>Number.isSafeInteger(id)&&id>0))];
   const result=new Map<number,number>();
   if (!ids.length) return result;
@@ -41,7 +41,11 @@ export async function loadProtectedPrices(products: any[] | null | undefined, le
   for (let offset=0;offset<ids.length;offset+=250) {
     const {data,error}=await db.rpc("kc_priced_products",{p_key:level.key,p_ids:ids.slice(offset,offset+250)});
     if(error) throw createError({statusCode:503,statusMessage:"Customer pricing temporarily unavailable"});
-    for(const row of data||[]) result.set(Number(row.id),storedCustomerPrice(row.details?.price));
+    for(const row of data||[]) {
+      result.set(Number(row.id),storedCustomerPrice(row.details?.price));
+      const rrp=storedCustomerPrice(row.details?.rrp);
+      if(rrp>0) supplierRrps?.set(Number(row.id),rrp);
+    }
   }
   return result;
 }

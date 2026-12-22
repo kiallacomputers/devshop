@@ -114,20 +114,21 @@
                 <ProductRating :product-id="product.id" :slug="product.slug" show-empty class="mt-2" />
 
                 <div class="mt-5 border-y border-slate-200 py-4">
-                  <div v-if="effectiveOldPrice" class="mb-1 text-slate-400">
+                  <div v-if="showStorefrontRrp && effectiveOldPrice > 0 && !rrpIsCurrent" class="mb-1 text-slate-400">
                     <p class="text-[11px] font-black uppercase tracking-[.12em]">
                       RRP
-                      <span class="ml-1 text-sm font-semibold normal-case tracking-normal line-through">${{ effectiveOldPrice.toFixed(2) }}</span>
+                      <span class="ml-1 text-sm font-semibold normal-case tracking-normal">${{ effectiveOldPrice.toFixed(2) }}</span>
                     </p>
                   </div>
+                  <p v-if="rrpIsCurrent" class="text-xs font-bold uppercase tracking-wide text-slate-500">RRP</p>
                   <div class="flex flex-wrap items-end gap-x-3 gap-y-1">
                     <span class="text-4xl font-extrabold tracking-tight text-[#2367d1]">${{ effectivePrice.toFixed(2) }}</span>
                   </div>
-                  <p v-if="hasCustomerDiscount" class="mt-1 text-sm text-slate-500">
+                  <p v-if="hasCustomerDiscount && !(showStorefrontRrp && samePrice(effectiveOldPrice,effectiveStandardPrice))" class="mt-1 text-sm text-slate-500">
                     Standard price <span class="line-through">${{ effectiveStandardPrice.toFixed(2) }}</span>
                   </p>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span>GST inclusive</span>
+                    <span v-if="showStorefrontGst">GST inclusive</span>
                     <span v-if="pricingLevelName" class="rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">Pricing Level: {{ pricingLevelName }}</span>
                   </div>
                 </div>
@@ -470,6 +471,7 @@
 </template>
 
 <script setup lang="ts">
+import { showStorefrontRrp, showStorefrontGst, samePrice } from '~/utils/storefrontPricing';
 const supabase = useSupabaseClient();
 const route = useRoute();
 const isAdminPreview = computed(() => route.query.adminPreview === "1");
@@ -598,7 +600,9 @@ const toggleAddon = (group:any, option:any) => {
     : [...selectedAddonIds.value, id];
 };
 
-const effectiveOldPrice = computed(() => Number(selectedVariant.value?.old_price ?? product.value?.old_price ?? product.value?.oldPrice ?? 0));
+const quotedRrp=ref<number|null>(null);
+const effectiveOldPrice=computed(()=>product.value?.has_variants?0:Number(quotedRrp.value||0));
+const rrpIsCurrent=computed(()=>showStorefrontRrp&&samePrice(effectiveOldPrice.value,effectivePrice.value));
 const supplierBackorderText = computed(() => {
   const item = product.value;
   const age = Date.now() - Date.parse(item?.leader_stock_updated_at || "");
@@ -884,6 +888,7 @@ const refreshCustomerPrice = async () => {
 
     const result = await quote(items);
 
+    quotedRrp.value = Number(result?.rrps?.[String(product.value.id)]) || null;
     const basePrice = Number(result?.products?.[String(product.value.id)]);
     quotedProductPrice.value =
       Number.isFinite(basePrice) && basePrice > 0 ? basePrice : null;
@@ -891,6 +896,7 @@ const refreshCustomerPrice = async () => {
     quotedVariantPrices.value = result?.variants || {};
   } catch (error) {
     console.error("CUSTOMER PRODUCT PRICE ERROR:", error);
+    quotedRrp.value=null;
     quotedProductPrice.value = null;
     quotedVariantPrices.value = {};
   }

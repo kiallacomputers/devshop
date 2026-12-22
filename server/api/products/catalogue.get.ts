@@ -15,11 +15,12 @@ export default defineEventHandler(async event => {
   if(!result.ids.length) return {products:[],total:result.total,pricingLevel:level.name};
   const {data,error:loadError}=await db.from("products").select("id,name,slug,product_code,has_variants,blurb,price,oldPrice,stock,leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,leader_stock_updated_at,active,featured,refurbished,images,category_id,categories(name),buy_price_ex_gst,pricing_level_markup_override_percent,product_variants(id,price,old_price,stock,active)").in("id",result.ids).eq("active",true);
   if(loadError) throw createError({statusCode:500,statusMessage:"Catalogue load failed"});
-  const protectedPrices = await loadProtectedPrices(data,level);
+  const supplierRrps = new Map<number,number>();
+  const protectedPrices = await loadProtectedPrices(data,level,supplierRrps);
   const rows=new Map((data||[]).map((p:any)=>{
     const {buy_price_ex_gst,pricing_level_markup_override_percent,...safe}=p;
     const customer_price=priceFromMap(protectedPrices,p);
-    return [String(p.id),{...safe,customer_price,product_variants:(p.product_variants||[]).filter((v:any)=>v.active!==false).map((v:any)=>({...v,customer_price:calculateVariantCustomerPrice({baseCustomerPrice:customer_price,storedBasePrice:p.price,variantPrice:v.price})}))}];
+    return [String(p.id),{...safe,customer_price,supplier_rrp:p.has_variants?null:(supplierRrps.get(Number(p.id))??null),product_variants:(p.product_variants||[]).filter((v:any)=>v.active!==false).map((v:any)=>({...v,customer_price:calculateVariantCustomerPrice({baseCustomerPrice:customer_price,storedBasePrice:p.price,variantPrice:v.price})}))}];
   }));
   return {products:result.ids.map((id:number)=>rows.get(String(id))).filter(Boolean),total:result.total,pricingLevel:level.name};
 });

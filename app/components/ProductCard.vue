@@ -36,13 +36,14 @@
       <div class="mt-auto pt-5">
         <div class="flex items-end justify-between gap-3">
           <div>
-            <div v-if="displayRrp > displayPrice" class="mb-1 text-slate-400">
-              <p class="text-[10px] font-black uppercase tracking-[.12em]">RRP <span class="ml-1 text-xs font-semibold normal-case tracking-normal line-through">${{ displayRrp.toFixed(2) }}</span></p>
+            <div v-if="showStorefrontRrp && displayRrp > 0 && !rrpIsCurrent" class="mb-1 text-slate-400">
+              <p class="text-[10px] font-black uppercase tracking-[.12em]">RRP <span class="ml-1 text-xs font-semibold normal-case tracking-normal">${{ displayRrp.toFixed(2) }}</span></p>
             </div>
-            <p v-if="hasCustomerDiscount" class="text-[11px] font-bold uppercase tracking-wide text-blue-600">Your {{ pricingLevelName }} price</p>
+            <p v-if="rrpIsCurrent" class="text-[11px] font-bold uppercase tracking-wide text-slate-500">RRP</p>
+            <p v-else-if="hasCustomerDiscount" class="text-[11px] font-bold uppercase tracking-wide text-blue-600">Your {{ pricingLevelName }} price</p>
             <p class="text-2xl font-black tracking-tight text-[#0b1f3a]"><span v-if="product.has_variants" class="mr-1 text-xs font-bold text-slate-500">From</span>${{ displayPrice.toFixed(2) }}</p>
-            <p v-if="hasCustomerDiscount" class="text-xs text-slate-400">Standard <span class="line-through">${{ standardDisplayPrice.toFixed(2) }}</span></p>
-            <p class="mt-1 text-[11px] font-semibold text-slate-400">GST inclusive</p>
+            <p v-if="hasCustomerDiscount && !(showStorefrontRrp && samePrice(displayRrp, standardDisplayPrice))" class="text-xs text-slate-400">Standard <span class="line-through">${{ standardDisplayPrice.toFixed(2) }}</span></p>
+            <p v-if="showStorefrontGst" class="mt-1 text-[11px] font-semibold text-slate-400">GST inclusive</p>
           </div>
           <span v-if="product.has_variants && variantStock > 0" class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{{ variantStock }} across options</span>
           <span v-else-if="product.has_variants" class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">On back order — due 3–4 days</span>
@@ -56,6 +57,7 @@
 </template>
 
 <script setup>
+import { showStorefrontRrp, showStorefrontGst, samePrice } from '~/utils/storefrontPricing';
 const props = defineProps({ product: { type:Object, required:true } });
 const currentImageIndex = ref(0);
 const { pricingLevelName } = useCustomerPricing();
@@ -72,19 +74,8 @@ const displayPrice = computed(() => {
     .filter((v) => Number.isFinite(v) && v > 0);
   return prices.length ? Math.min(...prices) : basePrice;
 });
-const displayRrp = computed(() => {
-  // Product cards should show the product-level RRP from Edit Product.
-  // Variant RRPs can contain older/manual values and should not override the
-  // advertised product RRP on listing/featured cards.
-  const baseRrp = Number(props.product?.oldPrice ?? props.product?.old_price ?? 0);
-  if (Number.isFinite(baseRrp) && baseRrp > 0) return baseRrp;
-
-  // Fallback only when the product itself has no RRP configured.
-  const prices = variantRows.value
-    .map((v) => Number(v.old_price ?? 0))
-    .filter((v) => Number.isFinite(v) && v > 0);
-  return prices.length ? Math.min(...prices) : 0;
-});
+const displayRrp = computed(() => props.product?.has_variants?0:Number(props.product?.supplier_rrp||0));
+const rrpIsCurrent = computed(()=>showStorefrontRrp&&samePrice(displayRrp.value,displayPrice.value));
 const standardDisplayPrice = computed(() => {
   const basePrice = Number(props.product?.price || 0);
   if (!props.product?.has_variants || !variantRows.value.length) return basePrice;

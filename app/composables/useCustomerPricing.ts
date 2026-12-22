@@ -7,6 +7,7 @@ type PricingQuoteResponse = {
   pricingLevel: { key: string; name: string };
   products: Record<string, number>;
   variants: Record<string, number>;
+  rrps: Record<string, number>;
 };
 
 export const useCustomerPricing = () => {
@@ -15,7 +16,7 @@ export const useCustomerPricing = () => {
 
   const quote = async (items: PricingQuoteItem[]) => {
     if (!import.meta.client || !items.length) {
-      return { pricingLevel: { key: "standard", name: pricingLevelName.value }, products: {}, variants: {} } as PricingQuoteResponse;
+      return { pricingLevel: { key: "standard", name: pricingLevelName.value }, products: {}, variants: {}, rrps: {} } as PricingQuoteResponse;
     }
 
     const { data: { session } } = await supabase.auth.getSession();
@@ -23,7 +24,7 @@ export const useCustomerPricing = () => {
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
     const unique = [...new Map(items.map(item => [`${item.productId}:${item.variantId ?? ""}`, item])).values()];
-    const result: PricingQuoteResponse = { pricingLevel: { key: "standard", name: "Standard" }, products: {}, variants: {} };
+    const result: PricingQuoteResponse = { pricingLevel: { key: "standard", name: "Standard" }, products: {}, variants: {}, rrps: {} };
     // Keep each request within the server limit, including variant parent IDs.
     for (let offset = 0; offset < unique.length; offset += 250) {
       const batch = await $fetch<PricingQuoteResponse>("/api/pricing/quote", {
@@ -32,6 +33,7 @@ export const useCustomerPricing = () => {
       result.pricingLevel = batch.pricingLevel;
       Object.assign(result.products, batch.products);
       Object.assign(result.variants, batch.variants);
+      Object.assign(result.rrps, batch.rrps || {});
     }
 
     pricingLevelName.value = result?.pricingLevel?.name || "Standard";
@@ -54,6 +56,7 @@ export const useCustomerPricing = () => {
     for (const product of products) {
       const productPrice = result.products[String(product.id)];
       if (Number.isFinite(productPrice)) product.customer_price = productPrice;
+      product.supplier_rrp = result.rrps[String(product.id)] ?? null;
 
       for (const variant of product.product_variants || []) {
         const variantPrice = result.variants[String(variant.id)];

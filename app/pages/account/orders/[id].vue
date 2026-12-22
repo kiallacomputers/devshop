@@ -238,7 +238,7 @@
               <span>Processing Fee</span>
               <span>{{ currency(Number(order.processing_fee || 0)) }}</span>
             </div>
-            <div class="flex items-center justify-between text-slate-600">
+            <div v-if="showStorefrontGst" class="flex items-center justify-between text-slate-600">
             <span>GST (10%)</span>
             <span>{{ currency(Number(order.total || 0) / 11) }}</span>
           </div>
@@ -253,6 +253,7 @@
 </template>
 
 <script setup lang="ts">
+import { showStorefrontGst } from '~/utils/storefrontPricing';
 const dialog = useAppDialog();
 useSeoMeta({ robots: "noindex, nofollow" });
 // =====================================================

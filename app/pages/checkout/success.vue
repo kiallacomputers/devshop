@@ -150,8 +150,8 @@
                   <span>{{ currency(processingFee) }}</span>
                 </div>
 
-                <div class="flex justify-between text-slate-600">
-                  <span>GST (10%)</span>
+                <div v-if="showStorefrontGst" class="flex justify-between text-slate-600">
+            <span>GST (10%)</span>
                   <span>{{ currency(gstAmount) }}</span>
                 </div>
 
@@ -209,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+import { showStorefrontGst } from '~/utils/storefrontPricing';
 useSeoMeta({ robots: "noindex, nofollow" });
 const cart = useCartStore();
 const route = useRoute();

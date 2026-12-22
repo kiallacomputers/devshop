@@ -27,24 +27,28 @@ export default defineEventHandler(async (event) => {
     getStandardPricingLevel(),
   ]);
   if (!productIds.length) {
-    return { pricingLevel: { key: level.key, name: level.name }, products: {}, variants: {} };
+    return { pricingLevel: { key: level.key, name: level.name }, products: {}, variants: {}, rrps: {} };
   }
 
   const supabase = getAdminSupabase();
   const { data: products, error: productError } = await supabase
     .from("products")
-    .select("id,buy_price_ex_gst,price,pricing_level_markup_override_percent,active")
+    .select("id,buy_price_ex_gst,price,pricing_level_markup_override_percent,active,has_variants")
     .in("id", productIds);
 
   if (productError) throw createError({ statusCode: 500, statusMessage: productError.message });
 
-  const protectedPrices = await loadProtectedPrices(products,level);
+  const supplierRrps = new Map<number,number>();
+  const rrps: Record<string, number> = {};
+  const protectedPrices = await loadProtectedPrices(products,level,supplierRrps);
   const productMap = new Map((products || []).map((product: any) => [Number(product.id), product]));
   const productPrices: Record<string, number> = {};
 
   for (const product of products || []) {
     if (product.active === false) continue;
     productPrices[String(product.id)] = priceFromMap(protectedPrices,product);
+    const rrp=supplierRrps.get(Number(product.id));
+    if(!product.has_variants&&rrp!=null&&rrp>0)rrps[String(product.id)]=rrp;
   }
 
   const variantPrices: Record<string, number> = {};
@@ -75,5 +79,6 @@ export default defineEventHandler(async (event) => {
     pricingLevel: { key: level.key, name: level.name },
     products: productPrices,
     variants: variantPrices,
+    rrps,
   };
 });
