@@ -1,10 +1,8 @@
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import {
-  calculateBaseCustomerPrice,
-  calculateVariantCustomerPrice,
+  loadProtectedPrices, priceFromMap, calculateVariantCustomerPrice,
   getPricingLevelForUser,
   getStandardPricingLevel,
-  effectivePricingMarkupPercent,
 } from "~~/server/utils/customerPricing";
 import { sendBackInStockEmail } from "~~/server/utils/backInStockEmail";
 
@@ -94,12 +92,7 @@ export async function processBackInStockNotifications({
     eligible += 1;
     try {
       const level = await getPricingLevelForUser(rowUserId);
-      const basePrice = calculateBaseCustomerPrice(
-        product.buy_price_ex_gst,
-        effectivePricingMarkupPercent(level.markupPercent, product.pricing_level_markup_override_percent),
-        product.price,
-        effectivePricingMarkupPercent(standard.markupPercent, product.pricing_level_markup_override_percent),
-      );
+      const basePrice = priceFromMap(await loadProtectedPrices([product],level),product);
       const finalPrice = variant
         ? calculateVariantCustomerPrice({
             baseCustomerPrice: basePrice,

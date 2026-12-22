@@ -1,11 +1,11 @@
 import { getAdminSupabase, requireAdmin } from "~~/server/utils/adminAuth";
 import {
-  calculateBaseCustomerPrice,
+  loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
   getPricingLevelForUser,
   getPricingLevelByKey,
   getStandardPricingLevel,
-  effectivePricingMarkupPercent,
+
 } from "~~/server/utils/customerPricing";
 
 export default defineEventHandler(async (event) => {
@@ -32,12 +32,9 @@ export default defineEventHandler(async (event) => {
   if (productResult.error || !product || product.active === false)
     throw createError({ statusCode: 400, statusMessage: "Product is not available." });
 
-  const basePrice = calculateBaseCustomerPrice(
-    product.buy_price_ex_gst, effectivePricingMarkupPercent(level.markupPercent, product.pricing_level_markup_override_percent), product.price, effectivePricingMarkupPercent(standardLevel.markupPercent, product.pricing_level_markup_override_percent)
-  );
-  const standardBasePrice = calculateBaseCustomerPrice(
-    product.buy_price_ex_gst, effectivePricingMarkupPercent(standardLevel.markupPercent, product.pricing_level_markup_override_percent), product.price, effectivePricingMarkupPercent(standardLevel.markupPercent, product.pricing_level_markup_override_percent)
-  );
+  const protectedPrices = await loadProtectedPrices([product],level);
+  const basePrice = priceFromMap(protectedPrices,product);
+  const standardBasePrice = storedCustomerPrice(product.price);
   let price = basePrice;
   let standardPrice = standardBasePrice;
 

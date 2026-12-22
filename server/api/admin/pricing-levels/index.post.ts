@@ -8,12 +8,21 @@ const makeKey = (value: string) =>
     .replace(/^_+|_+$/g, "")
     .slice(0, 60);
 
+const discountSettings=(body:any)=>{
+ const keys=["discount_percent","min_margin_percent","min_profit","fee_percent","fee_fixed"];
+ const defaults=[0,15,5,0,0];
+ const values=Object.fromEntries(keys.map((k,i)=>[k,Number(body?.[k]??defaults[i])]));
+ if(keys.some(k=>!Number.isFinite(values[k])||values[k]<0)||values.discount_percent>100||values.min_margin_percent+values.fee_percent*1.1>=100) throw createError({statusCode:400,statusMessage:"Invalid discount or profit protection settings."});
+ return values;
+};
+
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
   const body = await readBody(event);
 
   const name = String(body?.name || "").trim().slice(0, 80);
-  const markupPercent = Number(body?.markup_percent);
+  const markupPercent = 0;
+  const settings=discountSettings(body);
   const sortOrder = Number(body?.sort_order || 0);
   const active = body?.active !== false;
 
@@ -36,11 +45,12 @@ export default defineEventHandler(async (event) => {
       key,
       name,
       markup_percent: markupPercent,
+      ...settings,
       sort_order: Number.isFinite(sortOrder) ? Math.round(sortOrder) : 0,
       active,
       updated_at: new Date().toISOString(),
     })
-    .select("key,name,markup_percent,sort_order,active")
+    .select("key,name,markup_percent,discount_percent,min_margin_percent,min_profit,fee_percent,fee_fixed,sort_order,active")
     .single();
 
   if (error) {

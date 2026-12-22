@@ -28,75 +28,28 @@ export const effectivePricingMarkupPercent = (levelMarkupPercent: unknown, produ
   return (Number.isFinite(level) ? level : 0) + (Number.isFinite(override) ? override : 0);
 };
 
-export const calculateBaseCustomerPrice = (
-  buyPriceExGst: unknown,
-  markupPercent: number,
-  fallbackPrice: unknown,
-  standardMarkupPercent = STANDARD_PRICING_LEVEL.markupPercent,
-) => {
-  const buy = Number(buyPriceExGst);
-
-  // Customer pricing is calculated directly from the supplier Buy Price ex GST:
-  //
-  //   Buy Price ex GST
-  //   + customer markup
-  //   + 10% GST
-  //   rounded to the nearest dollar
-  //
-  // Example:
-  //   Buy Price ex GST: $302
-  //   Family markup: 10%
-  //   $302 x 1.10 x 1.10 = $365.42
-  //   rounded to nearest dollar = $365
-  if (Number.isFinite(buy) && buy > 0) {
-    const exGstWithMarkup = buy * (1 + markupPercent / 100);
-    return roundToNearestFive(exGstWithMarkup * 1.1);
-  }
-
-  // Older products that do not yet have a Buy Price ex GST fall back to the
-  // stored public Sell Price. The saved Sell Price is treated as the Standard
-  // pricing level so customer pricing still works until the Buy Price is added.
-  const publicStandardPrice = Number(fallbackPrice);
-  if (!Number.isFinite(publicStandardPrice) || publicStandardPrice <= 0) {
-    return 0;
-  }
-
-  if (markupPercent === standardMarkupPercent) {
-    return roundMoney(publicStandardPrice);
-  }
-
-  const standardMultiplier = 1 + standardMarkupPercent / 100;
-  const customerMultiplier = 1 + markupPercent / 100;
-
-  return roundToNearestFive(
-    (publicStandardPrice / standardMultiplier) * customerMultiplier,
-  );
+export const storedCustomerPrice = (value: unknown) => {
+  const n=Number(value);
+  return Number.isFinite(n)&&n>0 ? roundMoney(n) : 0;
 };
 
-export const calculateVariantCustomerPrice = ({
-  baseCustomerPrice,
-  storedBasePrice,
-  variantPrice,
-}: {
-  baseCustomerPrice: number;
-  storedBasePrice: unknown;
-  variantPrice: unknown;
-}) => {
-  const override =
-    variantPrice == null || variantPrice === "" ? NaN : Number(variantPrice);
-  if (!Number.isFinite(override) || override <= 0) return baseCustomerPrice;
-
-  const baseStored = Number(storedBasePrice);
-  if (!Number.isFinite(baseStored) || baseStored <= 0) {
-    return roundToNearestFive(override);
+export async function loadProtectedPrices(products: any[] | null | undefined, level: PricingLevel): Promise<Map<number,number>> {
+  const ids=[...new Set((products||[]).map(p=>Number(p.id)).filter(id=>Number.isSafeInteger(id)&&id>0))];
+  const result=new Map<number,number>();
+  if (!ids.length) return result;
+  const db=getAdminSupabase();
+  for (let offset=0;offset<ids.length;offset+=250) {
+    const {data,error}=await db.rpc("kc_priced_products",{p_key:level.key,p_ids:ids.slice(offset,offset+250)});
+    if(error) throw createError({statusCode:503,statusMessage:"Customer pricing temporarily unavailable"});
+    for(const row of data||[]) result.set(Number(row.id),storedCustomerPrice(row.details?.price));
   }
+  return result;
+}
 
-  // A variant's saved price is also a Standard-level public price. Apply the
-  // same customer-price ratio used for the base product rather than preserving
-  // the full Standard-price variant difference.
-  const pricingRatio = baseCustomerPrice / baseStored;
-  return roundToNearestFive(override * pricingRatio);
-};
+export const priceFromMap=(prices:Map<number,number>,product:any)=>prices.get(Number(product.id))??storedCustomerPrice(product.price);
+
+export const calculateVariantCustomerPrice=({storedBasePrice,variantPrice}:{baseCustomerPrice:number;storedBasePrice:unknown;variantPrice:unknown})=>
+  storedCustomerPrice(variantPrice)||storedCustomerPrice(storedBasePrice);
 
 export async function getStandardPricingLevel(): Promise<PricingLevel> {
   const supabase = getAdminSupabase();

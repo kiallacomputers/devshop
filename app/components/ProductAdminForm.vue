@@ -276,31 +276,7 @@
           </div>
         </div>
 
-        <div class="mt-5 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <label class="block lg:max-w-xs">
-              <span class="mb-1 block text-sm font-bold text-slate-800">Pricing Level Override</span>
-              <div class="relative">
-                <input v-model="form.pricing_level_markup_override_percent" type="number" step="0.1" class="input !pr-9" />
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center font-bold text-slate-500">%</span>
-              </div>
-              <span class="mt-1 block text-xs leading-5 text-slate-600">Adds percentage points to every pricing level for this product. Staff 2% + 10% override becomes 12%.</span>
-            </label>
-            <button v-if="numeric(form.pricing_level_markup_override_percent) !== 0" type="button" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-bold text-blue-700 hover:bg-blue-50" @click="form.pricing_level_markup_override_percent = '0'">Reset to global levels</button>
-          </div>
-          <div class="mt-4 overflow-x-auto rounded-lg border border-blue-100 bg-white">
-            <table class="w-full min-w-[650px] text-left text-sm">
-              <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Pricing Level</th><th class="px-3 py-2">Global %</th><th class="px-3 py-2">Override</th><th class="px-3 py-2">Effective %</th><th class="px-3 py-2">Customer Price</th></tr></thead>
-              <tbody>
-                <tr v-for="level in pricingLevels" :key="level.key" class="border-t border-slate-100">
-                  <td class="px-3 py-2 font-bold">{{ level.name }}</td><td class="px-3 py-2">{{ level.markup_percent }}%</td>
-                  <td class="px-3 py-2 font-bold text-blue-700">{{ signedPercent(numeric(form.pricing_level_markup_override_percent)) }}</td>
-                  <td class="px-3 py-2 font-black">{{ effectiveLevelPercent(level) }}%</td><td class="px-3 py-2 font-black">{{ currency(levelCustomerPrice(level)) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <p class="mt-4 text-sm text-slate-600">Customer discounts are managed in <NuxtLink to="/admin/pricing-levels" class="font-semibold text-blue-700">Pricing Levels</NuxtLink>. Accounting-linked products retain their Accounting selling price.</p>
 
         <p v-if="rrpBelowSell" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           RRP is currently lower than the Sell Price. Increase the RRP markup percentage if you want the RRP shown as a higher comparison price.

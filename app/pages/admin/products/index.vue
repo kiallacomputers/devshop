@@ -150,14 +150,7 @@
                   <div class="rounded-lg bg-slate-50 p-2"><p class="text-[10px] font-bold uppercase text-slate-400">Stock</p><p class="font-bold text-slate-900">{{ product.has_variants ? "Variants" : Number(product.stock || 0) }}</p></div>
                   <div class="rounded-lg bg-slate-50 p-2"><p class="text-[10px] font-bold uppercase text-slate-400">Status</p><p class="font-bold" :class="product.active===false?'text-slate-500':'text-emerald-700'">{{ product.active===false ? "Inactive" : "Active" }}</p></div>
                 </div>
-                <div class="mt-3 flex items-center gap-2 rounded-lg border border-slate-200 p-2">
-                  <span class="text-xs font-bold text-slate-500">Pricing Override</span>
-                  <div class="ml-auto flex items-center gap-1">
-                    <input v-model="overrideDrafts[String(product.id)]" type="number" step="0.1" class="w-20 rounded-md border border-slate-300 px-2 py-1.5 text-right text-sm font-bold" :disabled="savingOverrideId===String(product.id)" @keyup.enter="savePricingOverride(product)" />
-                    <span class="text-xs font-bold text-slate-400">%</span>
-                    <button type="button" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs font-bold" :disabled="savingOverrideId===String(product.id)||!overrideChanged(product)" @click="savePricingOverride(product)">Save</button>
-                  </div>
-                </div>
+                <NuxtLink to="/admin/pricing-levels" class="mt-3 block text-sm font-semibold text-blue-600">Discount rules</NuxtLink>
               </div>
             </template>
           </template>
@@ -172,7 +165,7 @@
                 <th class="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500" style="width:8%">Price</th>
                 <th class="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500" style="width:8%">RRP</th>
                 <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500" style="width:7%">RRP %</th>
-                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500" style="width:15%">Pricing Override</th>
+                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500" style="width:15%">Discount Rules</th>
                 <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500" style="width:6%">Stock</th>
                 <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500" style="width:7%">Status</th>
                 <th class="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500" style="width:5%">Actions</th>
@@ -239,29 +232,7 @@
                     <td class="px-3 py-3 text-center font-semibold text-slate-600 break-words">
                       {{ Number(product.rrp_markup_percent || 0) }}%
                     </td>
-                    <td class="px-3 py-3 text-center whitespace-nowrap">
-                      <div class="inline-flex items-center gap-1.5">
-                        <div class="relative w-24">
-                          <input
-                            v-model="overrideDrafts[String(product.id)]"
-                            type="number"
-                            step="0.1"
-                            class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-2.5 pr-7 text-right text-sm font-bold focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                            :class="Number(product.pricing_level_markup_override_percent || 0) !== 0 ? 'text-blue-700' : 'text-slate-600'"
-                            :disabled="savingOverrideId === String(product.id)"
-                            @keyup.enter="savePricingOverride(product)"
-                          />
-                          <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs font-bold text-slate-400">%</span>
-                        </div>
-                        <button
-                          type="button"
-                          class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
-                          :disabled="savingOverrideId === String(product.id) || !overrideChanged(product)"
-                          @click="savePricingOverride(product)"
-                        >{{ savingOverrideId === String(product.id) ? "..." : "Save" }}</button>
-                      </div>
-                      <p v-if="overrideSavedId === String(product.id)" class="mt-1 text-[11px] font-bold text-emerald-600">Saved</p>
-                    </td>
+                    <td class="px-3 py-3 text-center"><NuxtLink to="/admin/pricing-levels" class="text-blue-600 font-semibold">Discount rules</NuxtLink></td>
                     <td class="px-3 py-3 text-center">
                       <span v-if="product.has_variants" class="inline-flex justify-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">Variants</span>
                       <span v-else class="inline-flex min-w-12 justify-center rounded-full px-2.5 py-1 text-xs font-bold" :class="stockClass(product.stock, product.low_stock_level)">

@@ -5,11 +5,11 @@ import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getSiteOrigin } from "~~/server/utils/siteUrl";
 import { calculateFreightOptions, getStorePickupOption } from "~~/server/utils/freight";
 import {
-  calculateBaseCustomerPrice,
+  loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
   getPricingLevelForUser,
   getStandardPricingLevel,
-  effectivePricingMarkupPercent,
+
 } from "~~/server/utils/customerPricing";
 import { throwInternalError } from "~~/server/utils/internalError";
 import { rejectOversizedContentLength, requireArray, requireObjectBody } from "~~/server/utils/inputValidation";
@@ -131,6 +131,7 @@ export default defineEventHandler(async (event) => {
 
   const lineItems: StripeTypes.Checkout.SessionCreateParams.LineItem[] = [];
 
+  const protectedPrices = await loadProtectedPrices(products,pricingLevel);
   const variantIds = requestedItems.map((item: any) => item.variantId).filter((id: any) => Number.isInteger(id));
   const { data: variants, error: variantError } = variantIds.length
     ? await supabase.from("product_variants").select("id,product_id,name,product_code,price,stock,active").in("id", variantIds)
@@ -166,12 +167,7 @@ export default defineEventHandler(async (event) => {
 
     // Customer pricing is always recalculated server-side. The browser/cart
     // cannot choose or submit its own price.
-    const baseCustomerPrice = calculateBaseCustomerPrice(
-      product.buy_price_ex_gst,
-      effectivePricingMarkupPercent(pricingLevel.markupPercent, product.pricing_level_markup_override_percent),
-      product.price,
-      effectivePricingMarkupPercent(standardPricingLevel.markupPercent, product.pricing_level_markup_override_percent),
-    );
+    const baseCustomerPrice = priceFromMap(protectedPrices,product);
     const price = variant
       ? calculateVariantCustomerPrice({
           baseCustomerPrice,

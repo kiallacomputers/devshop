@@ -3,11 +3,11 @@ import { requireRequestUser } from "~~/server/utils/requestUser";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import { sendQuoteRequestEmails } from "~~/server/utils/quoteEmail";
 import {
-  calculateBaseCustomerPrice,
+  loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
   getPricingLevelForUser,
   getStandardPricingLevel,
-  effectivePricingMarkupPercent,
+
 } from "~~/server/utils/customerPricing";
 
 export default defineEventHandler(async (event) => {
@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
   }
   const addonMap = new Map(addonOptions.map((option:any) => [Number(option.id), option]));
 
+  const protectedPrices = await loadProtectedPrices(products,pricingLevel);
   const productMap = new Map((products || []).map((p: any) => [Number(p.id), p]));
   const variantMap = new Map(variants.map((v: any) => [Number(v.id), v]));
 
@@ -62,12 +63,7 @@ export default defineEventHandler(async (event) => {
     const quantity = Math.max(1, Math.min(99, Number(row.quantity || 1)));
     if (!product || product.active === false) continue;
 
-    const basePrice = calculateBaseCustomerPrice(
-      product.buy_price_ex_gst,
-      effectivePricingMarkupPercent(pricingLevel.markupPercent, product.pricing_level_markup_override_percent),
-      product.price,
-      effectivePricingMarkupPercent(standardLevel.markupPercent, product.pricing_level_markup_override_percent),
-    );
+    const basePrice = priceFromMap(protectedPrices,product);
 
     let requestedPrice = basePrice;
     let variant: any = null;

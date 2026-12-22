@@ -2,9 +2,9 @@ import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import {
-  calculateBaseCustomerPrice,
+  loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
-  effectivePricingMarkupPercent,
+
   getPricingLevelForUser,
   getStandardPricingLevel,
 } from "~~/server/utils/customerPricing";
@@ -110,6 +110,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: "Unable to validate cart add-ons" });
   }
 
+  const protectedPrices = await loadProtectedPrices(productResult.data,pricingLevel);
   const productMap = new Map((productResult.data || []).map((row: any) => [Number(row.id), row]));
   const variantMap = new Map((variantResult.data || []).map((row: any) => [Number(row.id), row]));
   const addonMap = new Map((addonResult.data || []).map((row: any) => [Number(row.id), row]));
@@ -136,12 +137,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: `Invalid add-on selection for ${product.name}` });
     }
 
-    const baseCustomerPrice = calculateBaseCustomerPrice(
-      product.buy_price_ex_gst,
-      effectivePricingMarkupPercent(pricingLevel.markupPercent, product.pricing_level_markup_override_percent),
-      product.price,
-      effectivePricingMarkupPercent(standardPricingLevel.markupPercent, product.pricing_level_markup_override_percent),
-    );
+    const baseCustomerPrice = priceFromMap(protectedPrices,product);
     const productPrice = variant
       ? calculateVariantCustomerPrice({ baseCustomerPrice, storedBasePrice: product.price, variantPrice: variant.price })
       : baseCustomerPrice;

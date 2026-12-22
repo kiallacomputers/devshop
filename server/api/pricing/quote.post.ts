@@ -1,11 +1,11 @@
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import {
-  calculateBaseCustomerPrice,
+  loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
   getPricingLevelForEvent,
   getStandardPricingLevel,
-  effectivePricingMarkupPercent,
+
 } from "~~/server/utils/customerPricing";
 
 type QuoteItem = { productId?: number | string; variantId?: number | string | null };
@@ -38,17 +38,13 @@ export default defineEventHandler(async (event) => {
 
   if (productError) throw createError({ statusCode: 500, statusMessage: productError.message });
 
+  const protectedPrices = await loadProtectedPrices(products,level);
   const productMap = new Map((products || []).map((product: any) => [Number(product.id), product]));
   const productPrices: Record<string, number> = {};
 
   for (const product of products || []) {
     if (product.active === false) continue;
-    productPrices[String(product.id)] = calculateBaseCustomerPrice(
-      product.buy_price_ex_gst,
-      effectivePricingMarkupPercent(level.markupPercent, product.pricing_level_markup_override_percent),
-      product.price,
-      effectivePricingMarkupPercent(standardLevel.markupPercent, product.pricing_level_markup_override_percent),
-    );
+    productPrices[String(product.id)] = priceFromMap(protectedPrices,product);
   }
 
   const variantPrices: Record<string, number> = {};

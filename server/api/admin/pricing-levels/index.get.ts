@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: levels, error } = await supabase
     .from("customer_pricing_levels")
-    .select("key,name,markup_percent,sort_order,active,created_at,updated_at")
+    .select("key,name,markup_percent,discount_percent,min_margin_percent,min_profit,fee_percent,fee_fixed,sort_order,active,created_at,updated_at")
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
@@ -38,6 +38,11 @@ export default defineEventHandler(async (event) => {
     key: String(level.key),
     name: String(level.name),
     markup_percent: Number(level.markup_percent),
+    discount_percent: Number(level.discount_percent),
+    min_margin_percent: Number(level.min_margin_percent),
+    min_profit: Number(level.min_profit),
+    fee_percent: Number(level.fee_percent),
+    fee_fixed: Number(level.fee_fixed),
     sort_order: Number(level.sort_order || 0),
     active: level.active !== false,
     assigned_customers: counts.get(String(level.key)) || 0,
