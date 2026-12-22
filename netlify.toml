@@ -33,3 +33,7 @@
     X-DNS-Prefetch-Control = "off"
     X-Permitted-Cross-Domain-Policies = "none"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+
+[functions."leader-webp"]
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp"]
