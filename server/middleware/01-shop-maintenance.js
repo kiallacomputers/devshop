@@ -33,7 +33,7 @@ footer{margin-top:32px;padding-top:18px;border-top:1px solid #38546e;font-size:1
 <header><img src="/favicon.png" alt="" width="56" height="56">Kialla Computers</header>
 <h1>Our online shop is under maintenance</h1>
 <p style="white-space:pre-line;overflow-wrap:anywhere">${message}</p>${estimate}
-<nav><a href="tel:+61488736282">0488 736 282</a><a href="mailto:sales@kiallacomputers.com.au">sales@kiallacomputers.com.au</a></nav>
+<nav><a href="tel:+61457826441">0457 826 441</a><a href="mailto:sales@kiallacomputers.com.au">sales@kiallacomputers.com.au</a></nav>
 <footer><a href="https://www.kiallacomputers.com.au/">Visit the Kialla Computers website &rarr;</a></footer>
 </main></body></html>`
 })
