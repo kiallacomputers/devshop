@@ -3,7 +3,7 @@ import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { getRequestUser } from "~~/server/utils/requestUser";
 
 const publicPages = new Set([
-  "/", "/search", "/shoppingcart", "/account",
+  "/", "/search", "/shoppingcart", "/payto-return", "/account",
   "/auth/signin",
   "/auth/forgot-password",
   "/auth/reset-password",
@@ -20,6 +20,9 @@ const publicPosts = new Set([
   "/api/auth/signin",
   "/api/auth/forgot-password",
   "/api/stripe/webhook",
+  // Server calls authenticate in the handlers with an order ticket or invoice proof.
+  "/api/order-transfer",
+  "/api/accounting-payto",
 ]);
 
 export default defineEventHandler(async (event) => {
