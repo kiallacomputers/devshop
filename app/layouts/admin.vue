@@ -44,7 +44,10 @@
         </div>
       </header>
 
-      <main class="admin-content min-h-[calc(100vh-72px)]"><slot /></main>
+      <main class="admin-content min-h-[calc(100vh-72px)]"><div v-if="paused!==false && (paused || statusFailed)" role="status" class="border-b border-orange-300 bg-orange-100 px-5 py-3 font-semibold text-orange-950">
+        {{ paused ? 'Maintenance mode is on. New online orders are paused.' : 'Unable to confirm shop status.' }}
+        <NuxtLink v-if="isSuperAdmin" to="/admin/maintenance" class="ml-2 underline">Manage maintenance</NuxtLink>
+      </div><slot /></main>
     </div>
 
     <AdminSessionTimeout />
@@ -53,6 +56,14 @@
 
 <script setup lang="ts">
 const route = useRoute();
+const paused=useState<boolean|null>('shopPaused',()=>null)
+const statusFailed=ref(false)
+async function refreshStatus(){
+  try{paused.value=(await $fetch<{enabled:boolean}>('/api/maintenance-status',{retry:0})).enabled;statusFailed.value=false}
+  catch{paused.value=null;statusFailed.value=true}
+}
+onMounted(refreshStatus)
+watch(()=>route.path,refreshStatus)
 const mobileOpen = ref(false);
 const { adminRole, isSuperAdmin } = useAdminFetch();
 watch(() => route.fullPath, () => { mobileOpen.value = false; });
@@ -61,7 +72,7 @@ const names: Record<string,string> = {
   products:'Products', categories:'Categories', inventory:'Inventory', ads:'Advertisements', reviews:'Product Reviews', 'back-in-stock':'Back in Stock',
   orders:'Orders', 'manual-quotes':'Manual Quotes', quotes:'Quote Requests', customers:'Customers', freight:'Freight & Pickup',
   accounting:'Accounting', 'abandoned-carts':'Abandoned Carts', analytics:'Analytics', reports:'Reports', 'facebook-share':'Facebook Share', chat:'Live Chat', accounts:'Accounts',
-  'pricing-levels':'Pricing Levels', 'security-groups':'Security Groups', 'storage-cleanup':'Storage Cleanup', purchases:'Suppliers & Purchases', receivables:'Accounts Receivable', payables:'Accounts Payable',
+  'pricing-levels':'Pricing Levels', 'security-groups':'Security Groups', maintenance:'Maintenance Mode','storage-cleanup':'Storage Cleanup', purchases:'Suppliers & Purchases', receivables:'Accounts Receivable', payables:'Accounts Payable',
   'bank-reconciliation':'Bank Reconciliation', 'gst-bas':'GST & BAS', 'financial-statements':'Financial Statements', 'period-close':'Period Close', 'year-end-export':'Accountant Export',
   'cash-flow':'Cash Flow & Forecasting', profitability:'Sales & Profitability', 'stock-intelligence':'Purchasing & Stock Intelligence', 'management-report':'Business Management Report',
   'accounting-health':'Accounting Health', 'google-shopping':'Google Shopping', 'google-performance':'Google Performance', 'google-search':'Google Search', 'google-merchant-registration':'Google API Setup', invoices:'Sales & Invoices', 'chart-of-accounts':'Chart of Accounts', journal:'General Journal', new:'New', edit:'Edit'

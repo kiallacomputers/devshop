@@ -129,6 +129,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   }
   if (isSuperAdmin.value) return;
+  if (to.path.toLowerCase().startsWith('/admin/maintenance')) return navigateTo('/admin?access=denied');
 
   // Existing Admins with no assigned security group retain the old full-access
   // behaviour. A security group switches the account to granular permissions.
