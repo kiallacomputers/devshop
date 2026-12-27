@@ -4,7 +4,7 @@ import { enforceRateLimit } from "~~/server/utils/rateLimit";
 
 const PRODUCT_SELECT = `
   id, name, slug, product_code, has_variants, blurb, description,
-  price, oldPrice, stock, active, featured, refurbished, images, category_id,
+  price, oldPrice, stock, leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,leader_stock_updated_at, active, featured, refurbished, images, category_id,
   categories (id, name, slug, parent_id),
   product_variants (id, product_id, name, product_code, price, old_price, stock, active, images)
 `;

@@ -157,18 +157,30 @@
 
                 <div class="mt-4">
                   <div
-                    v-if="effectiveStock > 0"
+                    v-if="stockState === 'stock'"
                     class="inline-flex items-center gap-2 rounded-full bg-green-50 px-3 py-2 text-sm font-semibold text-green-700 ring-1 ring-inset ring-green-200"
                   >
                     <span class="h-2 w-2 rounded-full bg-green-500"></span>
-                    {{ effectiveStock }} in stock
+                    {{ effectiveStock }} in stock locally
+                  </div>
+                  <div v-else-if="stockState === 'supplier' || stockState === 'order'" class="rounded-xl border border-sky-200 bg-sky-50 p-3">
+                    <div class="flex items-center gap-2 font-bold text-sky-900">
+                      <svg aria-hidden="true" class="h-5 w-5 shrink-0 text-sky-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                        <path d="M3 17H2V5h12v12H8m6-9h4l4 5v4h-2m-4 0h-2m0-4h8"/>
+                        <circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/>
+                      </svg>
+                      {{ availabilityLabels[stockState] }}
+                    </div>
+                    <p class="mt-1 text-sm leading-5 text-sky-900">{{ stockState === 'supplier'
+                      ? 'This item can ship directly from our supplier. For pickup, please wait for your collection notice.'
+                      : 'We’ll confirm supplier stock and dispatch timing after you order. This item isn’t ready for pickup.' }}</p>
                   </div>
                   <div
                     v-else
                     class="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
                   >
                     <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-                    {{ supplierBackorderText }}
+                    On backorder · Contact us for an ETA
                   </div>
                 </div>
 
@@ -213,7 +225,7 @@
                     :disabled="!addonSelectionValid"
                     class="min-h-[50px] disabled:cursor-not-allowed disabled:opacity-50 w-full rounded-xl bg-sky-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-sky-700 focus:outline-none focus:ring-4 focus:ring-sky-100"
                   >
-                    {{ effectiveStock > 0 ? 'Add to Cart' : 'Add Back Order to Cart' }}
+                    {{ stockState === 'backorder' ? 'Add Back Order to Cart' : 'Add to Cart' }}
                   </button>
                   <button
                     type="button"
@@ -225,7 +237,7 @@
                   </button>
                 </div>
 
-                <div v-if="effectiveStock <= 0 && (!product.has_variants || activeVariants.length)" class="mt-4 border-t border-slate-200 pt-4">
+                <div v-if="stockState === 'backorder' && (!product.has_variants || activeVariants.length)" class="mt-4 border-t border-slate-200 pt-4">
                   <p class="text-sm text-slate-600">You can order now, or wait until stock arrives.</p>
                   <NuxtLink
                     v-if="!customerUser"
@@ -471,6 +483,7 @@
 </template>
 
 <script setup lang="ts">
+import { availability, availabilityLabels } from '~/utils/availability.mjs';
 import { showStorefrontRrp, showStorefrontGst, samePrice } from '~/utils/storefrontPricing';
 const supabase = useSupabaseClient();
 const route = useRoute();
@@ -603,14 +616,7 @@ const toggleAddon = (group:any, option:any) => {
 const quotedRrp=ref<number|null>(null);
 const effectiveOldPrice=computed(()=>product.value?.has_variants?0:Number(quotedRrp.value||0));
 const rrpIsCurrent=computed(()=>showStorefrontRrp&&samePrice(effectiveOldPrice.value,effectivePrice.value));
-const supplierBackorderText = computed(() => {
-  const item = product.value;
-  const age = Date.now() - Date.parse(item?.leader_stock_updated_at || "");
-  const available = ["vic","nsw","qld","sa","wa"].some(state => Number(item?.["leader_stock_" + state]) > 0);
-  return !item?.has_variants && age >= 0 && age < 36 * 3600000 && available
-    ? "Stock available with supplier"
-    : "On back order — contact us for ETA";
-});
+const stockState = computed(() => availability(product.value, selectedVariant.value));
 const effectiveStock = computed(() => Number(selectedVariant.value?.stock ?? product.value?.stock ?? 0));
 const addCurrentToCart = () => {
   if (product.value?.has_variants && !selectedVariant.value) return;
@@ -707,7 +713,6 @@ useHead(() => {
   if (!product.value) return { link: [{ rel: "canonical", href: productCanonical.value }] };
 
   const schemaVariant = selectedVariant.value;
-  const stock = Number(schemaVariant?.stock ?? product.value.stock ?? 0);
   const schemaPrice = Number(schemaVariant?.price ?? product.value.price ?? 0);
   const structuredData = {
     "@context": "https://schema.org",
@@ -725,7 +730,7 @@ useHead(() => {
       url: productCanonical.value,
       priceCurrency: "AUD",
       price: schemaPrice.toFixed(2),
-      availability: stock > 0 ? "https://schema.org/InStock" : "https://schema.org/BackOrder",
+      availability: stockState.value === 'order' ? undefined : stockState.value === 'backorder' ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock',
       itemCondition: product.value.refurbished
         ? "https://schema.org/RefurbishedCondition"
         : "https://schema.org/NewCondition"
@@ -835,7 +840,7 @@ const refreshRecentlyViewedProducts = async () => {
     .from("products")
     .select(`
       id, name, slug, blurb, product_code, has_variants,
-      price, oldPrice, stock, active, featured, refurbished, images, category_id,
+      price, oldPrice, stock, leader_stock_vic,leader_stock_nsw,leader_stock_qld,leader_stock_sa,leader_stock_wa,leader_stock_updated_at, active, featured, refurbished, images, category_id,
       categories (id, name, slug, parent_id),
       product_variants (id, product_id, name, product_code, gtin, mpn, price, old_price, stock, active, images)
     `)

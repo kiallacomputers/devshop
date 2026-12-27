@@ -46,9 +46,9 @@
             <p v-if="showStorefrontGst" class="mt-1 text-[11px] font-semibold text-slate-400">GST inclusive</p>
           </div>
           <span v-if="product.has_variants && variantStock > 0" class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{{ variantStock }} across options</span>
-          <span v-else-if="product.has_variants" class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">On back order — due 3–4 days</span>
-          <span v-else-if="Number(product.stock) > 0" class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">In stock</span>
-          <span v-else class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">{{ supplierBackorderText }}</span>
+          <span v-else-if="product.has_variants" class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">On backorder</span>
+          <span v-else-if="Number(product.stock) > 0" class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">In stock locally</span>
+          <span v-else class="rounded-full px-2.5 py-1 text-xs font-bold" :class="stockState === 'backorder' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-800'">{{ availabilityLabels[stockState] }}</span>
         </div>
         <NuxtLink :prefetch-on="{ interaction: true, visibility: false }" :to="`/product/${product.slug}`" class="mt-4 flex min-h-[46px] w-full items-center justify-center rounded-xl bg-[#2367d1] px-4 py-3 text-sm font-black text-white hover:bg-[#194fa8] transition">View product</NuxtLink>
       </div>
@@ -57,6 +57,7 @@
 </template>
 
 <script setup>
+import { availability, availabilityLabels } from '~/utils/availability.mjs';
 import { showStorefrontRrp, showStorefrontGst, samePrice } from '~/utils/storefrontPricing';
 const props = defineProps({ product: { type:Object, required:true } });
 const currentImageIndex = ref(0);
@@ -89,14 +90,7 @@ const hasCustomerDiscount = computed(() =>
   displayPrice.value > 0 &&
   standardDisplayPrice.value > displayPrice.value
 );
-const supplierBackorderText = computed(() => {
-  const item = props.product;
-  const age = Date.now() - Date.parse(item?.leader_stock_updated_at || "");
-  const available = ["vic","nsw","qld","sa","wa"].some(state => Number(item?.["leader_stock_" + state]) > 0);
-  return !item?.has_variants && age >= 0 && age < 36 * 3600000 && available
-    ? "Stock available with supplier"
-    : "On back order — contact us for ETA";
-});
+const stockState = computed(() => availability(props.product));
 const variantStock = computed(() => variantRows.value.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0));
 const sourceGallery = computed(() => {
   if (!props.product?.images) return [];

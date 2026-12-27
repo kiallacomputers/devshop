@@ -53,8 +53,7 @@
             <span class="text-xs font-black uppercase tracking-wide text-slate-500">Availability</span>
             <select v-model="filters.availability" class="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700">
               <option value="">All availability</option>
-              <option value="stock">In stock</option>
-              <option value="backorder">Back order</option>
+              <option v-for="(label, value) in availabilityLabels" :key="value" :value="value">{{ label }}</option>
             </select>
           </label>
 
@@ -109,6 +108,7 @@
 </template>
 
 <script setup>
+import { availability, availabilityLabels } from '~/utils/availability.mjs';
 useSeoMeta({
   title: "Search",
   description: "Search the Kialla Computers product catalogue.",
@@ -143,10 +143,6 @@ const productPrice = (product) => {
   return prices.length ? Math.min(...prices) : base;
 };
 
-const productHasStock = (product) => {
-  if (!product?.has_variants) return Number(product?.stock || 0) > 0;
-  return (product.product_variants || []).some((variant) => variant?.active !== false && Number(variant?.stock || 0) > 0);
-};
 
 const categoryOptions = computed(() => [...new Set(products.value.map((product) => product?.categories?.name).filter(Boolean))].sort((a, b) => a.localeCompare(b)));
 const hasFilters = computed(() => Boolean(filters.category || filters.minPrice != null || filters.maxPrice != null || filters.availability || filters.featured || filters.refurbished));
@@ -156,8 +152,7 @@ const filteredProducts = computed(() => products.value.filter((product) => {
   if (filters.category && product?.categories?.name !== filters.category) return false;
   if (filters.minPrice != null && filters.minPrice !== '' && price < Number(filters.minPrice)) return false;
   if (filters.maxPrice != null && filters.maxPrice !== '' && price > Number(filters.maxPrice)) return false;
-  if (filters.availability === 'stock' && !productHasStock(product)) return false;
-  if (filters.availability === 'backorder' && productHasStock(product)) return false;
+  if (filters.availability && availability(product) !== filters.availability) return false;
   if (filters.featured && !product.featured) return false;
   if (filters.refurbished && !product.refurbished) return false;
   return true;
