@@ -214,7 +214,7 @@
                   :disabled="payingQuoteId === Number(quote.id)"
                   @click="payQuote(quote)"
                 >
-                  {{ payingQuoteId === Number(quote.id) ? 'Opening Stripe…' : 'Accept Quote / Pay Now' }}
+                  {{ payingQuoteId === Number(quote.id) ? 'Opening PayTo…' : 'Accept Quote / PayTo' }}
                 </button>
               </div>
             </div>
@@ -223,20 +223,6 @@
         <p v-if="!manualQuotes.length && !quoteRequests.length" class="mt-4 text-sm text-slate-500">No quotes yet.</p>
       </section>
 
-      <section class="kc-panel p-6 mb-8" id="account-accounting" v-show="activeAccountSection === 'account-accounting'">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div><h2 class="text-xl font-bold text-slate-900">Invoices & Statement</h2><p class="mt-1 text-sm text-slate-500">Your accounting history from Kialla Computers.</p><a v-if="customerAccountingLinked" href="/api/account/accounting/statement.pdf" class="mt-2 inline-block text-sm font-bold text-blue-600 hover:text-blue-700">Download PDF Statement →</a></div>
-          <div class="rounded-xl bg-slate-50 px-4 py-3 sm:text-right"><p class="text-xs font-bold uppercase text-slate-500">Outstanding Balance</p><p class="mt-1 text-2xl font-black" :class="customerBalance > 0 ? 'text-amber-700' : 'text-emerald-700'">{{ currency(customerBalance) }}</p></div>
-        </div>
-        <div v-if="!customerAccountingLinked" class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Your login is not linked to a customer accounting record yet.</div>
-        <div v-else-if="customerInvoices.length" class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50"><tr><th class="px-4 py-3 text-left font-bold text-slate-600">Invoice</th><th class="px-4 py-3 text-left font-bold text-slate-600">Date</th><th class="px-4 py-3 text-left font-bold text-slate-600">Status</th><th class="px-4 py-3 text-right font-bold text-slate-600">Total</th><th class="px-4 py-3 text-right font-bold text-slate-600">Paid</th><th class="px-4 py-3 text-right font-bold text-slate-600">Balance</th></tr></thead>
-            <tbody class="divide-y divide-slate-100 bg-white"><template v-for="invoice in customerInvoices" :key="invoice.id"><tr><td class="px-4 py-3 font-bold text-slate-900">{{ invoice.invoice_number || `INV-${invoice.id}` }}</td><td class="px-4 py-3 text-slate-600">{{ formatDate(invoice.invoice_date) }}</td><td class="px-4 py-3"><span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold capitalize text-slate-700">{{ invoice.status || 'unpaid' }}</span></td><td class="px-4 py-3 text-right font-semibold">{{ currency(invoice.total) }}</td><td class="px-4 py-3 text-right text-emerald-700">{{ currency(invoice.paid_amount) }}</td><td class="px-4 py-3 text-right font-bold" :class="invoiceBalance(invoice) > 0 ? 'text-amber-700' : 'text-emerald-700'">{{ currency(invoiceBalance(invoice)) }}</td></tr><tr v-for="payment in invoice.accounting_customer_payments || []" :key="`payment-${payment.id}`" class="bg-emerald-50/40"><td class="px-4 py-2 pl-8 text-xs font-bold text-emerald-700">↳ Payment</td><td class="px-4 py-2 text-xs text-slate-600">{{ formatDate(payment.payment_date) }}</td><td class="px-4 py-2 text-xs text-slate-600">{{ payment.payment_method }}<span v-if="payment.reference"> · {{ payment.reference }}</span></td><td class="px-4 py-2"></td><td class="px-4 py-2 text-right text-xs font-bold text-emerald-700">{{ currency(payment.amount) }}</td><td class="px-4 py-2"></td></tr></template></tbody>
-          </table>
-        </div>
-        <p v-else class="mt-5 text-sm text-slate-500">No accounting invoices yet. Accepted manual quotes will appear here once posted to accounting.</p>
-      </section>
 
       <section class="kc-panel p-6 mb-8" id="account-information" v-show="activeAccountSection === 'account-information'">
         <h2 class="text-xl font-bold mb-4 text-slate-900">Account Information</h2>
@@ -495,7 +481,7 @@
               <div class="md:text-right"><p class="text-sm text-slate-500">Total</p><p class="text-xl font-bold">${{ Number(order.total || 0).toFixed(2) }}</p></div>
               <div v-if="order.tracking_number" class="text-sm"><p class="text-slate-500">Tracking</p><p class="font-semibold text-slate-800">{{ order.carrier || 'Carrier' }} · {{ order.tracking_number }}</p></div>
               <div>
-                <NuxtLink :to="`/account/orders/${order.id}`" title="View Invoice" aria-label="View Invoice" class="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">
+                <NuxtLink :to="`/account/orders/${order.id}`" title="View Order" aria-label="View Order" class="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25h6M9 10.5h6M9 6.75h6M6.75 3.75h10.5A2.25 2.25 0 0 1 19.5 6v12a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 18V6a2.25 2.25 0 0 1 2.25-2.25Z" /></svg>
                 </NuxtLink>
               </div>
@@ -525,7 +511,6 @@ const accountSections = [
   { id: "account-wishlist", label: "Wishlist" },
   { id: "account-back-in-stock", label: "Back in Stock" },
   { id: "account-quotes", label: "Quotes" },
-  { id: "account-accounting", label: "Invoices & Statement" },
   { id: "account-information", label: "Account Information" },
 ];
 
@@ -554,9 +539,6 @@ const savingProfile = ref(false);
 const wishlistPreview = ref<any[]>([]);
 const quoteRequests = ref<any[]>([]);
 const manualQuotes = ref<any[]>([]);
-const customerInvoices = ref<any[]>([]);
-const customerBalance = ref(0);
-const customerAccountingLinked = ref(false);
 const payingQuoteId = ref<number | null>(null);
 const backInStockNotifications = ref<any[]>([]);
 const cancellingBackInStockId = ref<number | null>(null);
@@ -856,10 +838,7 @@ async function loadAccount() {
     wishlistPreview.value = (wishlistResult?.products || []).slice(0, 3);
     quoteRequests.value = quotesResult || [];
     backInStockNotifications.value = backInStockResult || [];
-    customerAccountingLinked.value = Boolean(accountingResult?.linked);
     manualQuotes.value = accountingResult?.manualQuotes || [];
-    customerInvoices.value = accountingResult?.invoices || [];
-    customerBalance.value = Number(accountingResult?.balance || 0);
     if (orderResult.error) throw orderResult.error;
     orders.value = orderResult.data || [];
   } catch (error: any) {
@@ -875,9 +854,6 @@ function formatDate(date: string) {
   return new Date(date).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
 }
 
-function invoiceBalance(invoice: any) {
-  return Math.max(0, Number(invoice?.total || 0) - Number(invoice?.paid_amount || 0));
-}
 
 function manualQuoteStatusClass(status: string) {
   switch (String(status || "").toLowerCase()) {

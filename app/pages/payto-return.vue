@@ -1,0 +1,1 @@
+<template><main class="kc-page"><h1 class="kc-title">KC Accounting · Test payment</h1><p>{{ $route.query.cancelled ? 'Checkout cancelled.' : 'Check your bank approval. Your payment will be recorded in KC Accounting once Stripe confirms it. Please do not pay twice.' }}</p></main></template>

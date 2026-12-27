@@ -2,7 +2,7 @@
   <main class="kc-page max-w-5xl">
       <!-- Confirmation hero -->
       <section class="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
-        <div class="bg-emerald-50 px-4 py-7 text-center sm:px-10 sm:py-8">
+        <div v-if="order" class="bg-emerald-50 px-4 py-7 text-center sm:px-10 sm:py-8">
           <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="h-8 w-8" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6" />
@@ -18,7 +18,7 @@
           </h1>
 
           <p class="mx-auto mt-3 max-w-2xl text-slate-600">
-            Your payment has been received and your order is being prepared. A confirmation email and PDF invoice will be sent to your email address.
+            Your payment has been received and your order is being prepared. We’ll email your order confirmation.
           </p>
         </div>
 
@@ -56,9 +56,9 @@
         <!-- Could not load details -->
         <div v-else class="px-6 py-8 sm:px-10">
           <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
-            <h2 class="font-bold">Payment received</h2>
+            <h2 class="font-bold">Awaiting payment confirmation</h2>
             <p class="mt-1 text-sm">
-              {{ errorMessage || "Your payment was successful, but the order details are taking longer than expected to appear." }}
+              {{ errorMessage || "Please check your bank approval before trying again." }}
             </p>
             <p class="mt-2 text-sm">
               You can safely visit My Account to check the order once processing has completed.
@@ -173,7 +173,7 @@
                 </div>
                 <div class="flex gap-3">
                   <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">2</span>
-                  <p>Your confirmation email and PDF invoice are sent to <strong>{{ order.customer_email }}</strong>.</p>
+                  <p>Your order confirmation is sent to <strong>{{ order.customer_email }}</strong>.</p>
                 </div>
                 <div class="flex gap-3">
                   <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">3</span>
@@ -255,7 +255,7 @@ async function getAccessToken() {
 async function loadOrder() {
   if (!sessionId.value) {
     loading.value = false;
-    errorMessage.value = "The payment was successful, but no checkout reference was returned.";
+    errorMessage.value = "No checkout reference was returned.";
     return;
   }
 
@@ -299,7 +299,7 @@ async function loadOrder() {
 }
 
 onMounted(async () => {
-  cart.clearCart();
   await loadOrder();
+  if(order.value)cart.clearCart();
 });
 </script>

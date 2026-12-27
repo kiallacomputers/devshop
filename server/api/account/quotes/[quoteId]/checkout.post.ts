@@ -1,10 +1,10 @@
+import {validPayToAmount} from "~~/shared/payto.mjs";
 import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getSiteOrigin } from "~~/server/utils/siteUrl";
 import { auditOwnedResourceMiss } from "~~/server/utils/dataAccessSecurity";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
-import { getProcessingFeeForUser } from "~~/server/utils/processingFee";
 
 const text = (value: unknown) => String(value ?? "").trim();
 
@@ -27,7 +27,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabase();
-  const { amount: processingFee } = await getProcessingFeeForUser(String(user.id || ""));
+  const {data:methods}=await supabase.from("accounting_payment_settings").select("payto_enabled,eft_enabled").eq("id",1).single();
+  const processingFee=0;
+  if(!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"PayTo is unavailable"});
   const { data: quote, error: quoteError } = await supabase
     .from("customer_quote_requests")
     .select("id,quote_number,user_id,status,quoted_total,expires_at,customer_quote_request_items(id,product_id,variant_id,product_name,variant_name,product_code,quantity,requested_price,quoted_price)")
@@ -90,8 +92,9 @@ export default defineEventHandler(async (event) => {
   const stripe = new Stripe(stripeSecretKey);
   const siteOrigin = getSiteOrigin(event);
 
+  if(!validPayToAmount(expectedAmountCents))throw createError({statusCode:400,statusMessage:"PayTo accepts $0.50 to $10,000. Please choose EFT or contact us."});
   const session = await stripe.checkout.sessions.create({
-    mode: "payment",
+    mode: "payment",payment_method_types:["payto"],
     line_items: [{
       price_data: {
         currency: "aud",
@@ -116,7 +119,7 @@ export default defineEventHandler(async (event) => {
       user_id: String(user.id),
       quote_id: String(quote.id),
       quote_number: String(quote.quote_number || ""),
-      quote_payment: "true",
+      quote_payment: "true", payment_rail:"payto",
       shipping_address_id: String(address.id),
       shipping_label: text(address.label),
       shipping_name: text(address.full_name),

@@ -172,7 +172,7 @@
         class="kc-panel overflow-hidden mb-6"
       >
         <div class="border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-6">
-          <h2 class="text-xl font-bold">Invoice Items</h2>
+          <h2 class="text-xl font-bold">Order Items</h2>
         </div>
 
         <div v-if="orderItems.length" class="divide-y">

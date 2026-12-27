@@ -1,3 +1,4 @@
+import {validPayToAmount} from "~~/shared/payto.mjs";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
@@ -13,7 +14,6 @@ import {
 } from "~~/server/utils/customerPricing";
 import { throwInternalError } from "~~/server/utils/internalError";
 import { rejectOversizedContentLength, requireArray, requireObjectBody } from "~~/server/utils/inputValidation";
-import { getProcessingFeeForUser } from "~~/server/utils/processingFee";
 import { writeSecurityAudit } from "~~/server/utils/securityAudit";
 
 const text = (value: unknown) => String(value ?? "").trim();
@@ -25,21 +25,10 @@ export default defineEventHandler(async (event) => {
     max: 20,
     windowSeconds: 600,
   });
-  const config = useRuntimeConfig();
-  const stripeSecretKey = String(process.env.STRIPE_SECRET_KEY || config.stripeSecretKey || "").trim();
-  if (!/^(sk|rk)_test_\S+$/.test(stripeSecretKey)) {
-    throw createError({ statusCode: 503, statusMessage: "Sandbox requires a Stripe test-mode secret key." });
-  }
 
-  if (!stripeSecretKey) {
-    throw createError({ statusCode: 500, statusMessage: "Stripe is not configured" });
-  }
-
-  const { default: Stripe } = await import("stripe");
-  const stripe = new Stripe(stripeSecretKey);
   const user: any = await requireRequestUser(event);
   const userId = String(user.id || "");
-  const { amount: processingFee } = await getProcessingFeeForUser(userId);
+
   rejectOversizedContentLength(event, 128 * 1024);
   const body = requireObjectBody(await readBody(event));
   const cartItems = requireArray(body.items, "Cart", 100);
@@ -75,6 +64,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabase();
+  const {data:methods}=await supabase.from("accounting_payment_settings").select("payto_enabled,eft_enabled").eq("id",1).single();
+  const processingFee=0;
+  const eft=body.method==="eft"
+  if(eft?!methods?.eft_enabled:body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
+  const eftItems:any[]=[]
 
   // Always read the selected delivery address from the database for delivery orders.
   // Store pickup uses the administrator-configured pickup location instead.
@@ -215,6 +209,7 @@ export default defineEventHandler(async (event) => {
     const addonNames = selectedAddons.map((option:any) => `${option.product_addon_groups?.name}: ${option.name}`);
     const displayName = variant ? `${product.name} - ${variant.name}` : product.name;
 
+    if(eft)eftItems.push({product_id:item.id,variant_id:item.variantId,product_name:displayName,variant_name:variant?.name,product_code:variant?.product_code||product.product_code,price:Math.round(configuredPrice*100)/100,quantity,addons:selectedAddons.map(o=>({addon_option_id:o.id,addon_group_name:o.product_addon_groups?.name||"Add-on",addon_name:o.name,price:o.price}))})
     lineItems.push({
       price_data: {
         currency: "aud",
@@ -303,14 +298,7 @@ export default defineEventHandler(async (event) => {
 
   // Snapshot the chosen address into Stripe metadata so the paid order retains
   // the exact delivery destination even if the customer later edits My Account.
-  let session: StripeTypes.Checkout.Session;
-
-  try {
-    session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    line_items: lineItems,
-    client_reference_id: userId,
-    metadata: {
+  const orderInfo={
       user_id: userId,
       fulfilment_method: fulfilmentMethod,
       shipping_address_id: fulfilmentMethod === "delivery" ? String(address.id) : "",
@@ -337,9 +325,31 @@ export default defineEventHandler(async (event) => {
       pricing_level: pricingLevel.key,
       pricing_level_name: pricingLevel.name,
       abandoned_cart_id: trackedCart?.id ? String(trackedCart.id) : "",
-      checkout_kind: "store",
+      checkout_kind: "store",payment_rail:eft?"eft":"payto",
       expected_amount_cents: String(expectedAmountCents),
-    },
+    }
+  if(eft){
+   const request=String(body.requestId||'')
+   if(!/^[a-f0-9-]{36}$/.test(request))throw createError({statusCode:400})
+   const {createHash}=await import('node:crypto')
+   const reference='KC-'+createHash('sha256').update(JSON.stringify([userId,request,eftItems,expectedAmountCents,orderInfo])).digest('hex').slice(0,12).toUpperCase()
+   const {data,error}=await supabase.rpc("dev_record_order",{p_order:{...orderInfo,customer_email:user.email,total:expectedAmountCents/100,stripe_session_id:'eft:'+reference},p_items:eftItems,p_quote_id:null,p_method:'EFT',p_reference:reference})
+   if(error||!data?.order_id)throw createError({statusCode:503,statusMessage:'Unable to record EFT order'})
+   return {reference,orderId:data.order_id,total:expectedAmountCents/100}
+  }
+  if(!validPayToAmount(expectedAmountCents))throw createError({statusCode:400,statusMessage:"PayTo accepts $0.50 to $10,000. Please choose EFT or contact us."});
+  const stripeSecretKey=String(process.env.STRIPE_SECRET_KEY||useRuntimeConfig().stripeSecretKey||'').trim()
+  if(!/^(sk|rk)_test_\S+$/.test(stripeSecretKey))throw createError({statusCode:503})
+  const {default:Stripe}=await import("stripe")
+  const stripe=new Stripe(stripeSecretKey)
+  let session: StripeTypes.Checkout.Session;
+
+  try {
+    session = await stripe.checkout.sessions.create({
+    mode: "payment",payment_method_types:["payto"],
+    line_items: lineItems,
+    client_reference_id: userId,
+    metadata: orderInfo,
     customer_email: user.email || undefined,
     success_url: `${siteOrigin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${siteOrigin}/shoppingcart`,

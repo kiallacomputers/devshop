@@ -1,9 +1,5 @@
 import { escapeHtml, sendDomainEmail } from "~~/server/utils/domainEmail";
-import {
-  buildInvoicePdf,
-  getInvoiceFilename,
-  type InvoiceData,
-} from "~~/server/utils/invoicePdf";
+
 
 type OrderEmailItem = {
   product_name: string;
@@ -96,27 +92,13 @@ const totalsHtml = (order: OrderEmailData) => {
   </div>`;
 };
 
-const invoiceFor = (order: OrderEmailData) => {
-  const invoiceData: InvoiceData = {
-    ...order,
-    shipping_address: order.shipping_address,
-    shipping_service_code: order.shipping_service_code,
-  };
-  const pdf = buildInvoicePdf(invoiceData);
-  return {
-    name: getInvoiceFilename(invoiceData),
-    contentType: "application/pdf",
-    content: pdf,
-  };
-};
-
 export async function sendOrderEmails(order: OrderEmailData) {
   const rows = itemRows(order);
   const delivery = order.shipping_method
     ? `<p style="margin:6px 0;"><strong>${isStorePickup(order) ? "Pickup" : "Delivery"}:</strong> ${escapeHtml(order.shipping_method)}${order.shipping_cost ? ` - ${money(order.shipping_cost)}` : ""}</p>`
     : "";
   const customerName = order.customer_name?.trim() || "Customer";
-  const attachment = invoiceFor(order);
+
 
   const customerHtml = `<!doctype html>
 <html><body style="margin:0;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
@@ -131,7 +113,7 @@ ${delivery}
 ${addressHtml(order)}
 <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:14px;"><thead><tr style="background:#f1f5f9;"><th style="padding:12px;text-align:left;">Product</th><th style="padding:12px;text-align:center;">Qty</th><th style="padding:12px;text-align:right;">Price</th><th style="padding:12px;text-align:right;">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
 ${totalsHtml(order)}
-<p style="margin-top:24px;"><strong>Your PDF invoice is attached to this email.</strong></p>
+
 <p>We will contact you if we need any further information while preparing your order.</p>
 <p style="margin-bottom:0;">Regards,<br><strong>Kialla Computers</strong></p>
 </div></div></div></body></html>`;
@@ -155,7 +137,7 @@ ${delivery}
 ${addressHtml(order)}
 <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:14px;"><thead><tr style="background:#f1f5f9;"><th style="padding:12px;text-align:left;">Product</th><th style="padding:12px;text-align:center;">Qty</th><th style="padding:12px;text-align:right;">Price</th><th style="padding:12px;text-align:right;">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
 ${totalsHtml(order)}
-<p style="margin-top:24px;"><strong>A PDF copy of the invoice is attached.</strong></p>
+
 </div></div></div></body></html>`;
 
   const result = { customerSent: false, sellerSent: false };
@@ -164,7 +146,7 @@ ${totalsHtml(order)}
     to: { address: order.customer_email, name: order.customer_name },
     subject: `Kialla Computers - Order #${order.id} confirmation`,
     html: customerHtml,
-    attachments: [attachment],
+
   });
   result.customerSent = true;
 
@@ -174,7 +156,7 @@ ${totalsHtml(order)}
       subject: `New order #${order.id} - ${customerName} - ${money(order.total)}`,
       html: sellerHtml,
       replyTo: [{ address: order.customer_email, name: order.customer_name }],
-      attachments: [attachment],
+
     });
     result.sellerSent = true;
   }
