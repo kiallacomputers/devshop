@@ -1,5 +1,5 @@
 import {relayPayTo} from "~~/server/utils/kcPayTo";
-import { reconcileStripeRefund } from "~~/server/utils/stripeRefundAccounting";
+
 import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { sendOrderEmails } from "~~/server/utils/orderEmail";
@@ -89,35 +89,14 @@ export default defineEventHandler(async (event) => {
     const checkout = stripeEvent.data.object as StripeTypes.Checkout.Session;
     const meta = checkout.metadata;
     if(meta?.checkout_kind==="kc_dev_payto")return relayPayTo(checkout,stripeEvent.type,stripeEvent.id,stripeEvent.created)
-    if (meta?.checkout_kind === "devkc_invoice") {
-      const db = getAdminSupabase();
-      if (stripeEvent.type === "checkout.session.expired") {
-        const { error } = await db.from("invoice_checkout_attempts").update({active:false})
-          .eq("id",meta.attempt_id).eq("session_id",checkout.id).eq("active",true);
-        if (error) throw createError({statusCode:503});
-        return {received:true};
-      }
-      if (!["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(stripeEvent.type)
-          || checkout.payment_status !== "paid") return {received:true,ignored:true};
-      const intent = typeof checkout.payment_intent === "string" ? checkout.payment_intent : checkout.payment_intent?.id;
-      if (!intent || !meta.attempt_id || !meta.invoice_id || checkout.livemode !== false ||
-          checkout.mode !== "payment" || checkout.currency !== "aud" || !checkout.amount_total)
-        throw createError({statusCode:400,statusMessage:"Invalid invoice payment"});
-      const {data,error} = await db.rpc("post_invoice_receipt",{
-        p_invoice:meta.invoice_id,p_cents:checkout.amount_total,
-        p_date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Australia/Sydney"}).format(new Date(stripeEvent.created*1000)),
-        p_method:"Stripe",p_reference:intent,p_attempt:meta.attempt_id,p_session:checkout.id,p_event:stripeEvent.id
-      });
-      if (error) throw createError({statusCode:503,statusMessage:"Invoice reconciliation pending"});
-      return {received:true,duplicate:!!data?.duplicate};
-    }
+    if(meta?.checkout_kind==="devkc_invoice")return flagForAccounting(stripeEvent)
   }
 
   console.log("EVENT ID:", stripeEvent.id);
   console.log("EVENT TYPE:", stripeEvent.type);
 
   if (stripeEvent.type === "refund.failed" || stripeEvent.type === "refund.created" || stripeEvent.type === "refund.updated" || stripeEvent.type === "charge.refund.updated") {
-    return await reconcileStripeRefund(stripe, (stripeEvent.data.object as StripeTypes.Refund).id);
+    return flagForAccounting(stripeEvent);
   }
 
 
@@ -337,16 +316,7 @@ export default defineEventHandler(async (event) => {
         Number(session.metadata?.processing_fee || 0),
     };
   const items: any[] = [];
-  const paidQuoteId = Number(session.metadata?.quote_id || 0);
-  if (Number.isSafeInteger(paidQuoteId) && paidQuoteId > 0) {
-    const { data: quote, error } = await supabase.from("customer_quote_requests")
-      .select("id,user_id,status,customer_quote_request_items(id,product_id,variant_id,product_name,variant_name,product_code,quantity,requested_price,quoted_price)")
-      .eq("id", paidQuoteId).eq("user_id", userId).maybeSingle();
-    if (error || !quote) throwInternalError(event, "PAID QUOTE LOOKUP", error || new Error("Quote missing"), "Unable to complete paid order.");
-    for (const item of quote.customer_quote_request_items || []) {
-      items.push({product_id: Number(item.product_id), variant_id: item.variant_id ? Number(item.variant_id) : null, product_name: item.variant_name ? item.product_name + " - " + item.variant_name : item.product_name, variant_name: item.variant_name || null, product_code: item.product_code || null, quantity: Number(item.quantity), price: Number(item.quoted_price ?? item.requested_price ?? 0), addons: []});
-    }
-  } else {
+  {
     for (const line of lineItems.data) {
       const product = line.price?.product;
       if (!product || typeof product === "string" || ("deleted" in product && product.deleted)) throw createError({statusCode: 500,statusMessage:"Missing Stripe product details"});
@@ -367,12 +337,9 @@ export default defineEventHandler(async (event) => {
     }
   }
   const intent=typeof session.payment_intent==="string"?session.payment_intent:session.payment_intent?.id
-  const params={p_order:orderPayload,p_items:items,p_quote_id:paidQuoteId > 0 ? paidQuoteId : null}
-  const payto=session.metadata?.payment_rail==="payto"
-  if(payto&&(!intent||session.payment_method_types?.join()!=="payto"))throw createError({statusCode:400})
-  const {data: processed,error: processError}=payto
-   ?await supabase.rpc("dev_record_order",{...params,p_method:"PayTo",p_reference:intent})
-   :await supabase.rpc("kc_process_stripe_order",params);
+  if(session.metadata?.checkout_kind!=='store'||session.metadata.payment_rail!=='payto')return flagForAccounting(stripeEvent)
+  if(!intent||session.payment_method_types?.join()!=='payto')throw createError({statusCode:400})
+  const {data:processed,error:processError}=await supabase.rpc("dev_record_order",{p_order:orderPayload,p_items:items,p_quote_id:null,p_method:"PayTo",p_reference:intent})
   if (processError || !processed?.order_id) throwInternalError(event,"ATOMIC STRIPE ORDER",processError || new Error("Missing order ID"),"Unable to complete paid order.");
   const order = {id:processed.order_id};
   if (processed.duplicate) {
@@ -447,3 +414,12 @@ export default defineEventHandler(async (event) => {
     confirmationEmailSent,
   };
 });
+
+// Retain verified sandbox exceptions without creating invoices or posting to a Shop ledger.
+async function flagForAccounting(event:StripeTypes.Event){
+ const {error}=await getAdminSupabase().from('dev_payment_review').upsert({
+  event_id:event.id,kind:event.type,object_id:(event.data.object as any).id
+ },{onConflict:'event_id',ignoreDuplicates:true})
+ if(error)throw createError({statusCode:503,statusMessage:'Payment review unavailable'})
+ return {received:true,review:true}
+}

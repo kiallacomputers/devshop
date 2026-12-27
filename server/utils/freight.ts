@@ -28,18 +28,14 @@ export type StorePickupOption = {
   instructions: string;
 };
 
+export async function accountingDelivery(zip=''){
+ const {data,error}=await getAdminSupabase().rpc('dev_delivery_policy',{zip})
+ if(error||!data?.freight||typeof data.freight.enabled!=='boolean')throw createError({statusCode:503,statusMessage:'Delivery settings are unavailable. Please try again.'})
+ return data
+}
+
 export const getStorePickupOption = async (): Promise<StorePickupOption> => {
-  const supabase = getAdminSupabase();
-  const { data, error } = await supabase
-    .from("freight_settings")
-    .select("pickup_enabled, pickup_name, pickup_address_line_1, pickup_address_line_2, pickup_suburb, pickup_state, pickup_postcode, pickup_instructions")
-    .eq("id", 1)
-    .single();
-
-  if (error || !data) {
-    throw createError({ statusCode: 500, statusMessage: "Pickup settings have not been configured." });
-  }
-
+  const {freight:data}=await accountingDelivery()
   return {
     enabled: data.pickup_enabled === true,
     code: "STORE_PICKUP",
@@ -160,28 +156,8 @@ export const calculateFreightOptions = async ({
   // FREIGHT SETTINGS
   // ========================================
 
-  const {
-    data: settings,
-    error: settingsError,
-  } = await supabase
-    .from("freight_settings")
-    .select("origin_postcode, enabled")
-    .eq("id", 1)
-    .single();
-
-  if (settingsError || !settings) {
-    console.error(
-      "FREIGHT SETTINGS ERROR:",
-      settingsError,
-    );
-
-    throw createError({
-      statusCode: 500,
-      statusMessage:
-        "Freight settings have not been configured.",
-    });
-  }
-
+  const policy=await accountingDelivery(destinationPostcode)
+  const settings=policy.freight
   if (settings.enabled === false) {
     return {
       postcode: destinationPostcode,
@@ -207,46 +183,14 @@ export const calculateFreightOptions = async ({
   // FREE DELIVERY OVERRIDE
   // ========================================
 
-  const {
-    data: freePostcode,
-    error: freeError,
-  } = await supabase
-    .from("free_delivery_postcodes")
-    .select("id, postcode, description, flat_rate")
-    .eq("postcode", destinationPostcode)
-    .eq("active", true)
-    .maybeSingle();
-
-  if (freeError) {
-    console.error(
-      "FREE POSTCODE CHECK ERROR:",
-      freeError,
-    );
-
-    throw createError({
-      statusCode: 500,
-      statusMessage:
-        "Unable to check free-delivery postcode.",
-    });
-  }
-
+  const freePostcode=policy.local
   if (freePostcode) {
-    const flatRate = Number(
-      freePostcode.flat_rate || 11,
-    );
-
-    if (![11, 16.5].includes(flatRate)) {
-      throw createError({
-        statusCode: 500,
-        statusMessage:
-          "Invalid local flat freight rate configured.",
-      });
-    }
-
+    const flatRate=Number(freePostcode.flat_rate)
+    if(!Number.isFinite(flatRate)||flatRate<0)throw createError({statusCode:503,statusMessage:'Invalid delivery rate.'})
     return {
       postcode: destinationPostcode,
       originPostcode,
-      freeDelivery: false,
+      freeDelivery: flatRate===0,
       localFlatRate: true,
       package: null,
       rates: [
@@ -256,7 +200,7 @@ export const calculateFreightOptions = async ({
             freePostcode.description?.trim() ||
             "Local Flat Rate Delivery",
           price: flatRate,
-          free: false,
+          free: flatRate===0,
         },
       ] satisfies FreightRate[],
     };
@@ -421,7 +365,7 @@ export const calculateFreightOptions = async ({
       rates: [{
         code: "DEVKC_TEST_PARCEL",
         name: "DevKC Test Parcel (simulated)",
-        price: 12,
+        price: Number(policy.test_rate),
         free: false,
       }] satisfies FreightRate[],
     };

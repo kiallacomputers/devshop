@@ -3,12 +3,12 @@ import { sendDeliveredNotification, sendShippingNotification } from "~~/server/u
 import { sendReviewRequestEmail } from "~~/server/utils/reviewEmail";
 
 const allowedStatuses = [
-  "paid",
+
   "processing",
   "shipping",
   "delivered",
-  "cancelled",
-  "refunded",
+
+
 ];
 
 export default defineEventHandler(async (event) => {
@@ -52,6 +52,7 @@ export default defineEventHandler(async (event) => {
 
   const isStorePickup = String(existing.shipping_service_code || "").toUpperCase() === "STORE_PICKUP";
 
+  if(!['paid','processing','shipping'].includes(String(existing.status).toLowerCase()))throw createError({statusCode:409,statusMessage:'Confirm payment in Accounting before fulfilment. Closed orders cannot be changed.'})
   if (status === "shipping" && !isStorePickup && !existing.tracking_number) {
     throw createError({
       statusCode: 400,

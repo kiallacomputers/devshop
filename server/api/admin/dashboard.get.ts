@@ -52,7 +52,6 @@ export default defineEventHandler(async (event) => {
     categoriesResult,
     ordersResult,
     waitingResult,
-    quotesResult,
     crmProfilesResult,
     adminsResult,
     listedUsers,
@@ -60,7 +59,7 @@ export default defineEventHandler(async (event) => {
     supabase
       .from("products")
       .select(`
-        id,name,slug,product_code,stock,low_stock_level,active,has_variants,buy_price_ex_gst,category_id,
+        id,name,slug,product_code,stock,low_stock_level,active,has_variants,category_id,
         categories(id,name),
         product_variants(id,product_id,name,product_code,stock,active)
       `)
@@ -76,13 +75,6 @@ export default defineEventHandler(async (event) => {
       .select("product_id,variant_id,user_id,status")
       .eq("status", "waiting")
       .limit(5000),
-    adminContext.isSuperAdmin
-      ? supabase
-          .from("customer_quote_requests")
-          .select("id,status,quoted_total,expires_at,created_at,sent_at")
-          .order("created_at", { ascending: false })
-          .limit(5000)
-      : Promise.resolve({ data: [], error: null } as any),
     supabase
       .from("customer_crm_profiles")
       .select("user_id,created_at")
@@ -101,9 +93,6 @@ export default defineEventHandler(async (event) => {
   const optionalTableMissing = (error: any) => error?.code === "42P01";
   if (waitingResult.error && !optionalTableMissing(waitingResult.error)) {
     throw createError({ statusCode: 500, statusMessage: waitingResult.error.message });
-  }
-  if ((quotesResult as any).error && !optionalTableMissing((quotesResult as any).error)) {
-    throw createError({ statusCode: 500, statusMessage: (quotesResult as any).error.message });
   }
   if (crmProfilesResult.error && !optionalTableMissing(crmProfilesResult.error)) {
     throw createError({ statusCode: 500, statusMessage: crmProfilesResult.error.message });
@@ -135,7 +124,6 @@ export default defineEventHandler(async (event) => {
 
   const inventoryItems: AnyRow[] = [];
   for (const product of products) {
-    const baseCost = Math.max(0, Number(product.buy_price_ex_gst || 0));
     const variants = Array.isArray(product.product_variants)
       ? product.product_variants.filter((variant: AnyRow) => variant?.active !== false)
       : [];
@@ -155,8 +143,6 @@ export default defineEventHandler(async (event) => {
           stock,
           threshold: Number(product.low_stock_level ?? LOW_STOCK_LIMIT),
           active: product.active !== false && variant.active !== false,
-          buy_price_ex_gst: baseCost,
-          stock_value_ex_gst: baseCost * stock,
         });
       }
     } else {
@@ -173,8 +159,6 @@ export default defineEventHandler(async (event) => {
         stock,
         threshold: Number(product.low_stock_level ?? LOW_STOCK_LIMIT),
         active: product.active !== false,
-        buy_price_ex_gst: baseCost,
-        stock_value_ex_gst: baseCost * stock,
       });
     }
   }
@@ -206,7 +190,6 @@ export default defineEventHandler(async (event) => {
   const activeInventory = inventoryItems.filter((item) => item.active);
   const lowStockItems = activeInventory.filter((item) => item.stock > 0 && item.stock <= item.threshold);
   const outOfStockItems = activeInventory.filter((item) => item.stock <= 0);
-  const stockValueExGst = activeInventory.reduce((sum, item) => sum + Number(item.stock_value_ex_gst || 0), 0);
   const stockUnits = activeInventory.reduce((sum, item) => sum + Number(item.stock || 0), 0);
 
   const stockRiskOrderIds = new Set<number>();
@@ -258,8 +241,6 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-  const orderCostById = new Map<number, number>();
-  const orderProductRevenueExGstById = new Map<number, number>();
   const topProductMap = new Map<string, AnyRow>();
 
   for (const item of orderItems) {
@@ -271,10 +252,7 @@ export default defineEventHandler(async (event) => {
     const quantity = Math.max(0, Number(item.quantity || 0));
     const unitPriceIncGst = Math.max(0, Number(item.price || 0));
     const product = productById.get(Number(item.product_id));
-    const unitCostExGst = Math.max(0, Number(product?.buy_price_ex_gst || 0));
 
-    orderCostById.set(orderId, (orderCostById.get(orderId) || 0) + unitCostExGst * quantity);
-    orderProductRevenueExGstById.set(orderId, (orderProductRevenueExGstById.get(orderId) || 0) + (unitPriceIncGst * quantity) / 1.1);
 
     if (orderDate >= ninetyDaysAgo.getTime()) {
       const key = `${Number(item.product_id)}:${item.variant_id ? Number(item.variant_id) : "base"}`;
@@ -293,16 +271,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const profitForOrders = (rows: AnyRow[]) => {
-    let productRevenueExGst = 0;
-    let costExGst = 0;
-    for (const order of rows) {
-      const id = Number(order.id);
-      productRevenueExGst += orderProductRevenueExGstById.get(id) || 0;
-      costExGst += orderCostById.get(id) || 0;
-    }
-    return money2(productRevenueExGst - costExGst);
-  };
 
   const last30Orders = revenueOrders.filter((order) => new Date(order.created_at).getTime() >= thirtyDaysAgo.getTime());
   const allRevenue = revenueOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
@@ -333,17 +301,6 @@ export default defineEventHandler(async (event) => {
     if (status in statusCounts) statusCounts[status] += 1;
   }
 
-  const quotes = ((quotesResult as any).data || []) as AnyRow[];
-  const expiredQuotes = quotes.filter((quote) => quote.expires_at && new Date(quote.expires_at).getTime() < now.getTime() && quote.status === "quoted");
-  const quoteStats = adminContext.isSuperAdmin
-    ? {
-        visible: true,
-        awaitingAction: quotes.filter((quote) => ["requested", "reviewing"].includes(String(quote.status))).length,
-        sent: quotes.filter((quote) => quote.status === "quoted" && !expiredQuotes.some((expired) => expired.id === quote.id)).length,
-        accepted: quotes.filter((quote) => quote.status === "accepted").length,
-        expired: expiredQuotes.length,
-      }
-    : { visible: false, awaitingAction: 0, sent: 0, accepted: 0, expired: 0 };
 
   let customerUsers: AnyRow[] = [];
   let authUsersLoaded = false;
@@ -376,7 +333,6 @@ export default defineEventHandler(async (event) => {
   const canCustomers = adminContext.isSuperAdmin || adminContext.permissions?.["sales.customers.view"] === true;
   const canInventory = adminContext.isSuperAdmin || ["product.view", "product.stock", "purchase.inventory", "purchase.stock_intelligence"].some((key) => adminContext.permissions?.[key] === true);
   const canFinancials = adminContext.isSuperAdmin || ["accounting.dashboard", "accounting.invoices", "accounting.reports", "business.analytics", "business.reports"].some((key) => adminContext.permissions?.[key] === true);
-  const canQuotes = adminContext.isSuperAdmin || adminContext.permissions?.["sales.quotes.view"] === true || adminContext.permissions?.["sales.quote_requests"] === true;
 
   return {
     generated_at: now.toISOString(),
@@ -387,7 +343,6 @@ export default defineEventHandler(async (event) => {
       last30: {
         revenue: money2(thirtyRevenue),
         gst: money2(thirtyRevenue / 11),
-        estimatedGrossProfitExGst: profitForOrders(last30Orders),
       },
       chart,
     } : { periods: {}, allTimeRevenue: 0, allTimeOrders: 0, last30: { revenue: 0, gst: 0, estimatedGrossProfitExGst: 0 }, chart: [] },
@@ -405,13 +360,11 @@ export default defineEventHandler(async (event) => {
       activeProducts: products.filter((product) => product.active !== false).length,
       categories: categoriesResult.count ?? 0,
       stockUnits,
-      stockValueExGst: money2(stockValueExGst),
       lowStock: lowStockItems.length,
       outOfStock: outOfStockItems.length,
       waitingCustomers: waitingRows.length,
       attention: inventoryAttention,
-    } : { products: 0, activeProducts: 0, categories: 0, stockUnits: 0, stockValueExGst: 0, lowStock: 0, outOfStock: 0, waitingCustomers: 0, attention: [] },
-    quotes: canQuotes ? quoteStats : { visible: false, awaitingAction: 0, sent: 0, accepted: 0, expired: 0 },
+    } : { products: 0, activeProducts: 0, categories: 0, stockUnits: 0,  lowStock: 0, outOfStock: 0, waitingCustomers: 0, attention: [] },
     customers: canCustomers ? {
       total: customers.length,
       new30d: newCustomers30d,

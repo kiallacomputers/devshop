@@ -145,10 +145,7 @@
         </div>
 
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <QuickAction to="/admin/products/new" label="Add Product" icon="M12 5v14M5 12h14" />
-          <QuickAction to="/admin/categories/new" label="Add Main Category" icon="M4 5h6v6H4V5Zm10 0h6v6h-6V5ZM4 15h6v4H4v-4Zm10 0h6v4h-6v-4Z" />
-          <QuickAction to="/admin/inventory" label="Inventory" icon="M4 7h16M5 7l1 13h12l1-13M9 11v5m6-5v5" />
-          <QuickAction to="/admin/freight" label="Freight & Pickup" icon="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6" />
+          <QuickAction to="/admin/products" label="View catalogue" icon="M12 5v14M5 12h14" />
           <QuickAction to="/admin/ads" label="New Advertisement" icon="M3 5h18v14H3V5Zm4 10 3-3 2 2 3-4 3 5" />
           <QuickAction to="/admin/orders" label="Manage Orders" icon="M3 7h18l-2 13H5L3 7Zm4 0 2-3h6l2 3" />
         </div>
@@ -165,13 +162,11 @@
         <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p class="text-sm font-semibold text-slate-500">Last 30 Days</p>
           <p class="mt-2 text-3xl font-black text-slate-900">{{ currency(dashboard.sales.last30.revenue) }}</p>
-          <p class="mt-2 text-xs text-slate-500">Est. gross profit <strong class="text-emerald-700">{{ currency(dashboard.sales.last30.estimatedGrossProfitExGst) }}</strong> ex GST*</p>
         </article>
 
         <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p class="text-sm font-semibold text-slate-500">Inventory Value</p>
-          <p class="mt-2 text-3xl font-black text-slate-900">{{ currency(dashboard.inventory.stockValueExGst) }}</p>
-          <p class="mt-2 text-xs text-slate-500">{{ number(dashboard.inventory.stockUnits) }} units on hand · ex GST cost</p>
+          <p class="text-sm font-semibold text-slate-500">Stock units</p>
+          <p class="mt-2 text-3xl font-black text-slate-900">{{ number(dashboard.inventory.stockUnits) }}</p>
         </article>
 
         <NuxtLink
@@ -234,7 +229,7 @@
               <h2 class="text-lg font-bold text-slate-900">Stock & Backorders</h2>
               <p class="text-sm text-slate-500">Products that need replenishment or have customer demand.</p>
             </div>
-            <NuxtLink to="/admin/inventory" class="text-sm font-bold text-amber-700 hover:text-amber-800">Inventory →</NuxtLink>
+            <NuxtLink to="/admin/products" class="text-sm font-bold text-amber-700 hover:text-amber-800">Inventory →</NuxtLink>
           </div>
 
           <div v-if="!dashboard.inventory.attention.length" class="p-8 text-center text-slate-500">
@@ -248,7 +243,7 @@
             >
               <div class="min-w-0 flex-1">
                 <NuxtLink
-                  :to="item.variant_id ? `/admin/products/${item.product_id}/variants` : `/admin/products/${item.product_id}`"
+                  to="/admin/products"
                   class="block truncate font-semibold text-slate-900 hover:text-blue-600"
                 >
                   {{ item.name }}<span v-if="item.variant_name" class="font-normal text-slate-500"> — {{ item.variant_name }}</span>
@@ -322,8 +317,8 @@
       </section>
 
       <!-- BUSINESS INSIGHTS -->
-      <section class="mb-7 grid grid-cols-1 gap-6" :class="isSuperAdmin ? 'xl:grid-cols-3' : ''">
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" :class="isSuperAdmin ? 'xl:col-span-2' : ''">
+      <section class="mb-7 grid grid-cols-1 gap-6" >
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" >
           <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div>
               <h2 class="text-lg font-bold text-slate-900">Top-Selling Products</h2>
@@ -343,7 +338,7 @@
             >
               <span class="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{{ index + 1 }}</span>
               <div class="min-w-0">
-                <NuxtLink :to="`/admin/products/${item.product_id}`" class="block truncate font-semibold text-slate-900 hover:text-blue-600">
+                <NuxtLink to="/admin/products" class="block truncate font-semibold text-slate-900 hover:text-blue-600">
                   {{ item.name }}<span v-if="item.variant_name" class="font-normal text-slate-500"> — {{ item.variant_name }}</span>
                 </NuxtLink>
                 <p class="mt-0.5 text-xs text-slate-400">{{ item.code || "No product code" }}</p>
@@ -356,26 +351,8 @@
           </div>
         </div>
 
-        <div v-if="isSuperAdmin" class="rounded-2xl border border-violet-200 bg-white shadow-sm">
-          <div class="border-b border-violet-100 px-5 py-4">
-            <h2 class="text-lg font-bold text-slate-900">Quotes</h2>
-            <p class="text-sm text-slate-500">Customer quote pipeline.</p>
-          </div>
-          <div class="grid grid-cols-2 gap-3 p-5">
-            <QuoteStat label="Awaiting action" :value="dashboard.quotes.awaitingAction" tone="amber" />
-            <QuoteStat label="Sent" :value="dashboard.quotes.sent" tone="blue" />
-            <QuoteStat label="Accepted" :value="dashboard.quotes.accepted" tone="green" />
-            <QuoteStat label="Expired" :value="dashboard.quotes.expired" tone="red" />
-          </div>
-          <div class="border-t border-violet-100 px-5 py-4">
-            <NuxtLink to="/admin/quotes" class="text-sm font-bold text-violet-700 hover:text-violet-800">Manage quotes →</NuxtLink>
-          </div>
-        </div>
       </section>
 
-      <p class="mb-6 text-xs text-slate-400">
-        * Estimated gross profit is product sales ex GST less the current Buy Price ex GST. Freight, payment fees and other business costs are not deducted.
-      </p>
     </template>
   </main>
 </template>
@@ -414,21 +391,6 @@ const StatusRow = defineComponent({
           { class: `min-w-9 rounded-full px-2.5 py-1 text-center text-xs font-bold ${toneMap[props.tone] || toneMap.blue}` },
           String(props.value),
         ),
-      ]);
-  },
-});
-
-const QuoteStat = defineComponent({
-  props: {
-    label: { type: String, required: true },
-    value: { type: Number, required: true },
-    tone: { type: String, default: "blue" },
-  },
-  setup(props) {
-    return () =>
-      h("div", { class: "rounded-xl bg-slate-50 p-3" }, [
-        h("p", { class: "text-xs text-slate-500" }, props.label),
-        h("p", { class: `mt-1 text-2xl font-bold ${(toneMap[props.tone] || toneMap.blue).split(" ")[1]}` }, String(props.value)),
       ]);
   },
 });

@@ -23,12 +23,11 @@ onMounted(refresh)
     <h1 class="text-xl font-bold">KC Accounting sync</h1>
     <button class="rounded border px-4 py-2 font-semibold" :disabled="busy" @click="refresh">Refresh history</button>
    </div>
-   <p class="mt-3">DevKC pulls published products daily at 6 am Sydney daylight time or 5 am standard time.</p>
-   <p class="mt-2 text-sm text-slate-600">Manage products and Leader imports in Accounting. Missing or inactive items stay in the shop. Stock conflicts retain the shop quantity for review.</p>
+   <p class="mt-3">Accounting controls publication. Owner saves request a refresh, with a check each minute and full reconciliation overnight. Hidden products stay in order history.</p>
    <p v-if="problem" class="mt-3 text-red-700" role="alert">{{problem}}</p>
   </section>
   <section class="overflow-x-auto rounded-lg border bg-white p-5">
-   <h2 class="mb-3 font-bold">Daily history</h2>
+   <h2 class="mb-3 font-bold">Manual and nightly sync history</h2>
    <table class="w-full text-left text-sm">
     <thead><tr><th>Sydney time</th><th>Result</th><th>New</th><th>Updated</th><th>Skipped</th><th>Stock conflicts</th></tr></thead>
     <tbody><tr v-for="r in rows" :key="r.id" class="border-t">

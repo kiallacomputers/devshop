@@ -1,7 +1,7 @@
 <template>
   <div v-if="!accountSession" class="kc-page py-16 text-center">
     <h1 class="kc-title text-3xl">My Account</h1>
-    <p class="my-4 text-slate-600">Sign in to view your orders, quotes and saved addresses.</p>
+    <p class="my-4 text-slate-600">Sign in to view your orders and saved addresses.</p>
     <NuxtLink class="kc-btn-primary" to="/auth/signin?redirect=/account">Sign in</NuxtLink>
     <NuxtLink class="kc-link mt-4 block" to="/">Continue shopping</NuxtLink>
   </div>
@@ -86,13 +86,12 @@
         </aside>
 
         <div class="min-w-0">
-<section class="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-6" id="account-overview" v-show="activeAccountSection === 'account-overview'">
+<section class="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5" id="account-overview" v-show="activeAccountSection === 'account-overview'">
         <div class="kc-panel p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Orders</p><p class="mt-2 text-3xl font-black text-slate-900">{{ dashboardStats.orders }}</p></div>
         <div class="kc-panel p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Open Orders</p><p class="mt-2 text-3xl font-black text-blue-700">{{ dashboardStats.openOrders }}</p></div>
         <div class="kc-panel p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Total Spent</p><p class="mt-2 text-2xl font-black text-slate-900">{{ currency(dashboardStats.totalSpent) }}</p></div>
         <NuxtLink to="/account/wishlist" class="kc-panel p-5 transition hover:border-rose-300"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Wishlist</p><p class="mt-2 text-3xl font-black text-rose-600">{{ dashboardStats.wishlist }}</p></NuxtLink>
         <NuxtLink to="/account/reviews" class="kc-panel p-5 transition hover:border-amber-300"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">My Reviews</p><p class="mt-2 text-lg font-black text-amber-600">View Reviews →</p></NuxtLink>
-        <div class="kc-panel p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Quote Requests</p><p class="mt-2 text-3xl font-black text-slate-900">{{ dashboardStats.quotes }}</p></div>
       </section>
 
       <section class="kc-panel p-6 mb-8" id="account-profile" v-show="activeAccountSection === 'account-profile'">
@@ -162,66 +161,6 @@
         <p v-else class="mt-4 text-sm text-slate-500">You are not currently waiting for any products.</p>
       </section>
 
-      <section class="kc-panel p-6 mb-8" id="account-quotes" v-show="activeAccountSection === 'account-quotes'">
-        <div class="flex items-center justify-between gap-4">
-          <div><h2 class="text-xl font-bold text-slate-900">Quotes</h2><p class="mt-1 text-sm text-slate-500">Manual quotes prepared for you and quotes requested from your shopping cart.</p></div>
-          <NuxtLink to="/shoppingcart" class="text-sm font-bold text-blue-600 hover:text-blue-700">Request a Quote →</NuxtLink>
-        </div>
-        <div v-if="manualQuotes.length" class="mt-5">
-          <h3 class="text-sm font-black uppercase tracking-wide text-slate-500">Quotes prepared by Kialla Computers</h3>
-          <div class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 px-4">
-            <div v-for="quote in manualQuotes" :key="`manual-${quote.id}`" class="py-4">
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p class="font-bold text-slate-900">{{ quote.quote_number || `Quote #${quote.id}` }}</p>
-                  <p class="mt-1 text-xs text-slate-500">Issued {{ formatDate(quote.issue_date) }}<span v-if="quote.expires_at"> · Valid until {{ formatDate(quote.expires_at) }}</span></p>
-                  <div v-if="quote.manual_quote_items?.length" class="mt-3 space-y-1">
-                    <p v-for="item in quote.manual_quote_items" :key="item.id" class="text-sm text-slate-600">{{ item.quantity }} × {{ item.product_name }} <span class="font-semibold text-slate-800">· {{ currency(Number(item.quantity || 0) * Number(item.unit_price || 0) * (1 - Number(item.discount_percent || 0) / 100)) }}</span></p>
-                  </div>
-                </div>
-                <div class="sm:text-right">
-                  <span class="rounded-full px-2.5 py-1 text-xs font-bold capitalize" :class="manualQuoteStatusClass(quote.status)">{{ quote.status || 'draft' }}</span>
-                  <p class="mt-2 text-lg font-black text-slate-900">{{ currency(quote.totals?.total) }}</p>
-                  <NuxtLink v-if="quote.public_token" :to="`/quote/${quote.public_token}`" class="mt-2 inline-block text-sm font-bold text-blue-600 hover:text-blue-700">View Quote →</NuxtLink>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <h3 v-if="quoteRequests.length" class="mt-6 text-sm font-black uppercase tracking-wide text-slate-500">Online quote requests</h3>
-        <div v-if="quoteRequests.length" class="mt-2 divide-y divide-slate-100">
-          <div v-for="quote in quoteRequests.slice(0, 5)" :key="quote.id" class="py-4">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p class="font-bold">{{ quote.quote_number || `Quote #${quote.id}` }}</p>
-                <p class="text-xs text-slate-500">{{ formatDate(quote.created_at) }} · {{ quote.customer_quote_request_items?.length || 0 }} item(s)</p>
-                <p v-if="quote.expires_at && quote.status === 'quoted'" class="mt-1 text-xs font-semibold" :class="quoteExpired(quote) ? 'text-amber-700' : 'text-slate-500'">{{ quoteExpired(quote) ? 'Expired' : 'Valid until' }} {{ formatDate(quote.expires_at) }}</p>
-                <div v-if="quote.customer_quote_request_items?.length" class="mt-3 space-y-1">
-                  <p v-for="item in quote.customer_quote_request_items" :key="item.id" class="text-sm text-slate-600">
-                    {{ item.quantity }} × {{ item.product_name }}<span v-if="item.variant_name"> — {{ item.variant_name }}</span>
-                    <span v-if="quote.status === 'quoted'" class="font-semibold text-slate-800"> · {{ currency(item.quoted_price ?? item.requested_price) }}</span>
-                  </p>
-                </div>
-              </div>
-              <div class="sm:text-right">
-                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold capitalize text-slate-700">{{ quoteExpired(quote) ? 'Expired' : quote.status }}</span>
-                <p v-if="quote.quoted_total != null" class="mt-2 text-lg font-black text-slate-900">{{ currency(quote.quoted_total) }}</p>
-                <a v-if="['quoted','accepted','closed'].includes(quote.status)" :href="`/api/account/quotes/${quote.id}/pdf`" class="mt-2 inline-block text-sm font-bold text-blue-600 hover:text-blue-700">Download PDF Quote</a>
-                <button
-                  v-if="quote.status === 'quoted' && !quoteExpired(quote) && Number(quote.quoted_total) > 0"
-                  type="button"
-                  class="mt-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-                  :disabled="payingQuoteId === Number(quote.id)"
-                  @click="payQuote(quote)"
-                >
-                  {{ payingQuoteId === Number(quote.id) ? 'Opening PayTo…' : 'Accept Quote / PayTo' }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <p v-if="!manualQuotes.length && !quoteRequests.length" class="mt-4 text-sm text-slate-500">No quotes yet.</p>
-      </section>
 
 
       <section class="kc-panel p-6 mb-8" id="account-information" v-show="activeAccountSection === 'account-information'">
@@ -510,7 +449,6 @@ const accountSections = [
   { id: "account-orders", label: "My Orders" },
   { id: "account-wishlist", label: "Wishlist" },
   { id: "account-back-in-stock", label: "Back in Stock" },
-  { id: "account-quotes", label: "Quotes" },
   { id: "account-information", label: "Account Information" },
 ];
 
@@ -537,9 +475,6 @@ const profileForm = reactive<any>({ ...customerProfile });
 const showProfileForm = ref(false);
 const savingProfile = ref(false);
 const wishlistPreview = ref<any[]>([]);
-const quoteRequests = ref<any[]>([]);
-const manualQuotes = ref<any[]>([]);
-const payingQuoteId = ref<number | null>(null);
 const backInStockNotifications = ref<any[]>([]);
 const cancellingBackInStockId = ref<number | null>(null);
 
@@ -699,25 +634,6 @@ async function deleteAddress(address: any) {
 const currency = (value: unknown) =>
   new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(value || 0));
 
-const quoteExpired = (quote: any) => Boolean(quote?.status === "quoted" && quote?.expires_at && new Date(quote.expires_at).getTime() < Date.now());
-
-async function payQuote(quote: any) {
-  errorMessage.value = "";
-  successMessage.value = "";
-  payingQuoteId.value = Number(quote.id);
-  try {
-    const result = await accountFetch<{ url?: string }>(`/api/account/quotes/${quote.id}/checkout`, { method: "POST" });
-    if (!result?.url) throw new Error("Stripe Checkout did not return a payment link.");
-    window.location.href = result.url;
-  } catch (error: any) {
-    errorMessage.value = error?.data?.statusMessage || error?.message || "Unable to open payment for this quote.";
-    if (errorMessage.value.includes("delivery address")) {
-      nextTick(() => document.getElementById("delivery-addresses")?.scrollIntoView({ behavior: "smooth" }));
-    }
-  } finally {
-    payingQuoteId.value = null;
-  }
-}
 
 async function cancelBackInStock(notice: any) {
   cancellingBackInStockId.value = Number(notice.id);
@@ -818,16 +734,14 @@ async function loadAccount() {
     }
     user.value = currentUser;
 
-    const [addressResult, orderResult, pricingResult, profileResult, dashboardResult, wishlistResult, quotesResult, backInStockResult, accountingResult] = await Promise.all([
+    const [addressResult, orderResult, pricingResult, profileResult, dashboardResult, wishlistResult, backInStockResult] = await Promise.all([
       accountFetch<any[]>("/api/account/addresses"),
       supabase.from("orders").select(`id,user_id,stripe_session_id,customer_email,customer_name,total,status,tracking_number,carrier,tracking_status,shipped_at,delivered_at,created_at`).eq("user_id", currentUser.id).order("created_at", { ascending: false }),
       accountFetch<any>("/api/account/pricing"),
       accountFetch<any>("/api/account/profile"),
       accountFetch<any>("/api/account/dashboard"),
       accountFetch<any>("/api/account/wishlist"),
-      accountFetch<any[]>("/api/account/quotes"),
       accountFetch<any[]>("/api/account/back-in-stock"),
-      accountFetch<any>("/api/account/customer-accounting"),
     ]);
 
     addresses.value = addressResult || [];
@@ -836,9 +750,7 @@ async function loadAccount() {
     Object.assign(profileForm, customerProfile);
     Object.assign(dashboardStats, dashboardResult?.stats || {});
     wishlistPreview.value = (wishlistResult?.products || []).slice(0, 3);
-    quoteRequests.value = quotesResult || [];
     backInStockNotifications.value = backInStockResult || [];
-    manualQuotes.value = accountingResult?.manualQuotes || [];
     if (orderResult.error) throw orderResult.error;
     orders.value = orderResult.data || [];
   } catch (error: any) {
@@ -855,15 +767,6 @@ function formatDate(date: string) {
 }
 
 
-function manualQuoteStatusClass(status: string) {
-  switch (String(status || "").toLowerCase()) {
-    case "accepted": case "converted": return "bg-emerald-100 text-emerald-700";
-    case "declined": return "bg-red-100 text-red-700";
-    case "sent": return "bg-blue-100 text-blue-700";
-    case "draft": return "bg-slate-100 text-slate-600";
-    default: return "bg-amber-100 text-amber-800";
-  }
-}
 
 function statusClass(status: string) {
   switch (String(status).toLowerCase()) {

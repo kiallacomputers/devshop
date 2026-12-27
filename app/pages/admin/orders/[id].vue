@@ -129,7 +129,7 @@
             </h2>
 
             <p class="mt-2 text-sm text-slate-500">
-              Update the fulfilment status for this order.
+              Payment and invoicing are managed in Accounting. Only paid orders can be fulfilled.
             </p>
 
             <div class="mt-5">
@@ -138,15 +138,15 @@
               </label>
 
               <select
-                v-model="selectedStatus"
+                v-model="selectedStatus" :disabled="!['paid','processing','shipping'].includes(String(order.status))"
                 class="w-full rounded-lg border border-slate-300 px-4 py-2.5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               >
-                <option value="paid">Paid</option>
+                <option v-if="!['processing','shipping','delivered'].includes(String(order.status))" :value="order.status" disabled>{{order.status}} · Accounting</option>
                 <option value="processing">Processing</option>
                 <option v-if="!isStorePickup" value="shipping">Shipping</option>
                 <option value="delivered">{{ isStorePickup ? "Collected" : "Delivered" }}</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="refunded">Refunded</option>
+                
+                
               </select>
 
               <button
@@ -455,7 +455,7 @@
               <div v-if="order.tracking_number" class="mt-5 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  :disabled="savingStatus || String(order.status || '').toLowerCase() === 'shipping' || String(order.status || '').toLowerCase() === 'delivered'"
+                  :disabled="savingStatus || !['paid','processing'].includes(String(order.status).toLowerCase())"
                   class="rounded-lg bg-purple-600 px-4 py-2.5 font-semibold text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
                   @click="markShipped"
                 >

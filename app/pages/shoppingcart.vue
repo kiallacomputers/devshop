@@ -11,7 +11,6 @@
 <div v-else-if="!cart.items.length" class="text-center py-16">
         <h1 class="kc-title text-3xl mb-4">Your cart is empty</h1>
         <p class="text-gray-500 mb-2">There are no items in your shopping cart.</p>
-        <p class="text-sm text-gray-500 mb-6">Add the products you would like quoted, then return here and choose <strong>Request a Quote</strong>.</p>
         <NuxtLink to="/" class="kc-btn-primary">
           Browse products
         </NuxtLink>
@@ -262,7 +261,7 @@
           <fieldset class="space-y-2 text-left"><legend class="font-bold">Payment · Sandbox</legend>
           <label class="block" v-if="methods.payto"><input type="radio" value="payto" v-model="method"> PayTo · Approve in your banking app</label>
           <label class="block" v-if="methods.eft"><input type="radio" value="eft" v-model="method"> EFT · Pay by bank transfer</label>
-          <p v-if="!method">Payment unavailable. Request a quote.</p>
+          <p v-if="!method">Checkout is temporarily unavailable.</p>
           <p class="text-sm text-amber-800" v-if="method==='eft'">Test order only. Do not send money.</p>
           </fieldset>
           <div v-if="showStorefrontGst" class="flex items-center justify-between text-slate-600">
@@ -273,22 +272,8 @@
           </div>
         </div>
 
-        <div v-if="quoteSuccess" class="mt-5 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-          {{ quoteSuccess }}
-        </div>
-        <div v-if="quoteError" class="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {{ quoteError }}
-        </div>
 
         <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:justify-end">
-          <button
-            type="button"
-            :disabled="requestingQuote || !cart.items.length"
-            class="min-h-[50px] w-full rounded-xl border border-blue-300 bg-white px-6 py-3 font-semibold sm:w-auto text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-            @click="requestQuote"
-          >
-            {{ requestingQuote ? "Requesting..." : "Request a Quote" }}
-          </button>
           <button
             type="button"
             @click="checkout"
@@ -344,9 +329,6 @@ const { quote, pricingLevelName } = useCustomerPricing();
 
 const loading = ref(false);
 const quoting = ref(false);
-const requestingQuote = ref(false);
-const quoteSuccess = ref("");
-const quoteError = ref("");
 const freightError = ref("");
 const freightRates = ref<FreightRate[]>([]);
 const selectedServiceCode = ref("");
@@ -548,30 +530,6 @@ function getProductImage(image: any): string {
 
 function imageError(item: any) { console.error("PRODUCT IMAGE FAILED:", item.name, item.image); }
 
-async function requestQuote() {
-  if (!cart.items.length) return;
-  requestingQuote.value = true;
-  quoteSuccess.value = "";
-  quoteError.value = "";
-  try {
-    const result = await authenticatedFetch<any>("/api/account/quotes", {
-      method: "POST",
-      body: {
-        items: cart.items.map((item: any) => ({
-          id: item.id,
-          variantId: item.variantId || null,
-          quantity: item.quantity,
-          addonOptionIds: (item.selectedAddons || []).map((addon:any) => Number(addon.id)),
-        })),
-      },
-    });
-    quoteSuccess.value = `Quote request #${result.id} has been sent. You can follow it from My Account.`;
-  } catch (error: any) {
-    quoteError.value = error?.data?.statusMessage || error?.message || "Unable to request a quote.";
-  } finally {
-    requestingQuote.value = false;
-  }
-}
 
 async function checkout() {
   if (!cart.items.length || !selectedRate.value) return;
@@ -589,7 +547,7 @@ async function checkout() {
     requestId ||= crypto.randomUUID();
     const response = await authenticatedFetch<any>("/api/stripe/create-checkout", {
       method: "POST",
-      body: {method:method.value,requestId,
+      body: {method:method.value,requestId,expectedCents:Math.round(grandTotal.value*100),freightCents:Math.round(selectedRate.value.price*100),
         items: cart.items.map((item: any) => ({ id: item.id, variantId: item.variantId || null, quantity: item.quantity, addonOptionIds: (item.selectedAddons || []).map((addon:any) => Number(addon.id)) })),
         fulfilmentMethod: fulfilmentMethod.value,
         addressId: fulfilmentMethod.value === "delivery" ? selectedAddress.value?.id : null,

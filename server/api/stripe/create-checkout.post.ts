@@ -4,7 +4,7 @@ import type StripeTypes from "stripe";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getSiteOrigin } from "~~/server/utils/siteUrl";
-import { calculateFreightOptions, getStorePickupOption } from "~~/server/utils/freight";
+import { accountingDelivery, calculateFreightOptions, getStorePickupOption } from "~~/server/utils/freight";
 import {
   loadProtectedPrices, priceFromMap, storedCustomerPrice, 
   calculateVariantCustomerPrice,
@@ -64,7 +64,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabase();
-  const {data:methods}=await supabase.from("accounting_payment_settings").select("payto_enabled,eft_enabled").eq("id",1).single();
+  const [methods,validation]=await Promise.all([accountingDelivery(),supabase.rpc("dev_validate_store")])
+  if(validation.error||!validation.data?.stamp||validation.data.skipped>0)throw createError({statusCode:503,statusMessage:"Unable to confirm products with Accounting. Please try again."})
   const processingFee=0;
   const eft=body.method==="eft"
   if(eft?!methods?.eft_enabled:body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
@@ -161,6 +162,7 @@ export default defineEventHandler(async (event) => {
 
     // Customer pricing is always recalculated server-side. The browser/cart
     // cannot choose or submit its own price.
+    if(!protectedPrices.has(Number(product.id)))throw createError({statusCode:409,statusMessage:'An item is no longer available. Refresh your cart.'})
     const baseCustomerPrice = priceFromMap(protectedPrices,product);
     const price = variant
       ? calculateVariantCustomerPrice({
@@ -328,6 +330,8 @@ export default defineEventHandler(async (event) => {
       checkout_kind: "store",payment_rail:eft?"eft":"payto",
       expected_amount_cents: String(expectedAmountCents),
     }
+  if(body.expectedCents!==expectedAmountCents||body.freightCents!==Math.round(selectedRate.price*100))
+    throw createError({statusCode:409,statusMessage:"Prices or delivery have changed. Refresh the cart and check the total before paying."})
   if(eft){
    const request=String(body.requestId||'')
    if(!/^[a-f0-9-]{36}$/.test(request))throw createError({statusCode:400})
