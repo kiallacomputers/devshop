@@ -37,3 +37,9 @@ export async function captureAuthenticatedCard(stripe,id,cents) {
     throw Error('Capture not confirmed')
   return true
 }
+
+export function sandboxCardAvailable(policy,config,env=process.env) {
+  const key=String(env.STRIPE_SECRET_KEY||config.stripeSecretKey||'').trim()
+  const webhook=String(env.STRIPE_WEBHOOK_SECRET||config.stripeWebhookSecret||'').trim()
+  return policy?.card_enabled===true && /^(sk|rk)_test_\S+$/.test(key) && /^whsec_\S+$/.test(webhook)
+}

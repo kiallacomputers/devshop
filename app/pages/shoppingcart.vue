@@ -260,7 +260,7 @@
           <p class="text-sm text-slate-600">No payment surcharge</p>
           <fieldset class="space-y-2 text-left"><legend class="font-bold">Payment · Sandbox</legend>
           <label class="block" v-if="methods.payto"><input type="radio" value="payto" v-model="method"> PayTo · Approve in your banking app</label>
-          <label class="block" v-if="methods.card"><input type="radio" value="card" v-model="method"> Test card · 3D Secure required</label>
+          <label class="block" v-if="methods.card"><input type="radio" value="card" v-model="method"> Stripe test card · 3D Secure required</label>
           <p v-if="method==='card'" class="text-sm">Your bank must authenticate the payment. If your card does not support 3D Secure, choose another payment method.</p>
           <label class="block" v-if="methods.eft"><input type="radio" value="eft" v-model="method"> EFT · Pay by bank transfer</label>
           <p v-if="!method">Checkout is temporarily unavailable.</p>

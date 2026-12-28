@@ -1,4 +1,4 @@
-import {cardOptions} from '~~/shared/cardAuthentication.mjs'
+import {cardOptions,sandboxCardAvailable} from '~~/shared/cardAuthentication.mjs'
 import {networkStep} from '~~/server/utils/shopNetwork'
 import {address} from "~~/shared/shopAccess.mjs";
 import {validPayToAmount} from "~~/shared/payto.mjs";
@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
   const processingFee=0;
   const eft=body.method==="eft"
   const card=body.method==='card'
-  if(eft?!methods?.eft_enabled:card?process.env.DEV_SHOP_CARD_3DS!=='true':body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
+  if(eft?!methods?.eft_enabled:card?!sandboxCardAvailable(methods,useRuntimeConfig()):body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
   const eftItems:any[]=[]
 
   // Always read the selected delivery address from the database for delivery orders.

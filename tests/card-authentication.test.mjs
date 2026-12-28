@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cardOptions,captureAuthenticatedCard} from '../shared/cardAuthentication.mjs'
+import {cardOptions,captureAuthenticatedCard,sandboxCardAvailable} from '../shared/cardAuthentication.mjs'
 function fixture(result='authenticated') {
  const charge={id:'ch_test',payment_intent:'pi_test',livemode:false,status:'succeeded',amount:10001,
   currency:'aud',amount_refunded:0,disputed:false,refunded:false,captured:false,
@@ -59,4 +59,15 @@ test('reject refunds, disputes and short capture',async()=>{
  const f=fixture()
  f.stripe.paymentIntents.capture=async()=>({id:'pi_test',status:'succeeded',currency:'aud',latest_charge:'ch_test',amount_received:1})
  await assert.rejects(f.run)
+})
+
+test('Accounting controls cards only with sandbox credentials and a webhook',()=>{
+ const yes={card_enabled:true},env={STRIPE_SECRET_KEY:'sk_test_example',STRIPE_WEBHOOK_SECRET:'whsec_example'}
+ assert.equal(sandboxCardAvailable(yes,{},env),true)
+ for(const card_enabled of [false,null,undefined,'true',1])
+   assert.equal(sandboxCardAvailable({card_enabled},{},{...env,DEV_SHOP_CARD_3DS:'true'}),false)
+ for(const STRIPE_SECRET_KEY of ['','sk_live_example','rk_live_example'])
+   assert.equal(sandboxCardAvailable(yes,{},{...env,STRIPE_SECRET_KEY}),false)
+ assert.equal(sandboxCardAvailable(yes,{},{...env,STRIPE_WEBHOOK_SECRET:''}),false)
+ assert.equal(sandboxCardAvailable(yes,{stripeSecretKey:'rk_test_example',stripeWebhookSecret:'whsec_example'},{}),true)
 })
