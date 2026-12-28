@@ -1,6 +1,6 @@
 import {cardOptions,sandboxCardAvailable} from '~~/shared/cardAuthentication.mjs'
 import {networkStep} from '~~/server/utils/shopNetwork'
-import {address} from "~~/shared/shopAccess.mjs";
+import {recordCheckoutNetwork} from "~~/shared/checkoutNetwork.mjs";
 import {validPayToAmount} from "~~/shared/payto.mjs";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import type StripeTypes from "stripe";
@@ -68,18 +68,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabase();
-  async function recordNetwork(session_ref:string) {
-    const ip=address(getHeader(event,'x-kc-edge-ip'))
-    const country=getHeader(event,'x-kc-edge-country') || 'ZZ'
-    try {
-      if (!ip) throw Error()
-      const {error}=await supabase.from('shop_checkout_ips').insert({session_ref,ip,country})
-      if(error && error.code!=='23505') throw Error()
-    } catch {
-      // Never trigger a duplicate order or payment over an audit failure.
-      console.error('Shop checkout network audit failed')
-    }
-  }
+  const recordNetwork=(ref:string)=>recordCheckoutNetwork(supabase,ref,(header:string)=>getHeader(event,header))
   const [methods,validation]=await Promise.all([accountingDelivery(),supabase.rpc("dev_validate_store")])
   if(validation.error||!validation.data?.stamp||validation.data.skipped>0)throw createError({statusCode:503,statusMessage:"Unable to confirm products with Accounting. Please try again."})
   const processingFee=0;
