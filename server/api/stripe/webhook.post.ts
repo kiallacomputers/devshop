@@ -1,3 +1,4 @@
+import {captureAuthenticatedCard} from '~~/shared/cardAuthentication.mjs'
 import {relayPayTo} from "~~/server/utils/kcPayTo";
 
 import type StripeTypes from "stripe";
@@ -140,7 +141,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Stripe payment amount does not match checkout" });
   }
 
-  if (session.payment_status !== "paid") {
+  const card=checkoutKind==='store' && session.metadata?.payment_rail==='card'
+  if (!card && session.payment_status !== "paid") {
     console.log("⚠️ SESSION COMPLETED BUT PAYMENT NOT PAID");
     await auditPaymentSecurity(event, "payment.unpaid_session", "denied", { session_id: session.id, payment_status: session.payment_status, checkout_kind: checkoutKind }, "warning");
 
@@ -170,14 +172,6 @@ export default defineEventHandler(async (event) => {
 
 
   const supabase = getAdminSupabase();
-
-  const trackedCartId = String(session.metadata?.abandoned_cart_id || "");
-  if (trackedCartId) {
-    const now = new Date().toISOString();
-    await supabase.from("abandoned_carts").update({
-      status: "converted", converted_at: now, stripe_session_id: session.id, updated_at: now,
-    }).eq("id", trackedCartId).eq("user_id", userId);
-  }
 
   // ========================================
   // IDEMPOTENCY / DUPLICATE CHECK
@@ -337,11 +331,28 @@ export default defineEventHandler(async (event) => {
     }
   }
   const intent=typeof session.payment_intent==="string"?session.payment_intent:session.payment_intent?.id
-  if(session.metadata?.checkout_kind!=='store'||session.metadata.payment_rail!=='payto')return flagForAccounting(stripeEvent)
-  if(!intent||session.payment_method_types?.join()!=='payto')throw createError({statusCode:400})
-  const {data:processed,error:processError}=await supabase.rpc("dev_record_order",{p_order:orderPayload,p_items:items,p_quote_id:null,p_method:"PayTo",p_reference:intent})
+  if(session.metadata?.checkout_kind!=='store'||(!card && session.metadata.payment_rail!=='payto'))return flagForAccounting(stripeEvent)
+  if(!intent||session.payment_method_types?.join()!==(card?'card':'payto'))throw createError({statusCode:400})
+  if(card){
+    if(!items.length || session.status!=='complete' || session.client_reference_id!==userId)
+      throw createError({statusCode:400,statusMessage:'Invalid card checkout'})
+    if(!await captureAuthenticatedCard(stripe,intent,actualAmountCents)){
+      await auditPaymentSecurity(event,'payment.card_authentication_rejected','denied',{session_id:session.id},'warning')
+      return flagForAccounting(stripeEvent,userId)
+    }
+  }
+  const {data:processed,error:processError}=await supabase.rpc("dev_record_order",{p_order:card?{...orderPayload,three_ds:'authenticated'}:orderPayload,p_items:items,p_quote_id:null,p_method:card?'Card':'PayTo',p_reference:intent})
   if (processError || !processed?.order_id) throwInternalError(event,"ATOMIC STRIPE ORDER",processError || new Error("Missing order ID"),"Unable to complete paid order.");
   const order = {id:processed.order_id};
+  const trackedCartId = String(session.metadata?.abandoned_cart_id || "");
+  if (trackedCartId) {
+    const now = new Date().toISOString();
+    await supabase.from("abandoned_carts").update({
+      status: "converted", converted_at: now, stripe_session_id: session.id, updated_at: now,
+    }).eq("id", trackedCartId).eq("user_id", userId);
+  }
+
+
   if (processed.duplicate) {
     await auditPaymentSecurity(event,"payment.webhook_replay","success",{session_id:session.id,order_id:order.id,stripe_event_id:stripeEvent.id});
     return {received:true,duplicate:true,orderId:order.id};
@@ -416,9 +427,9 @@ export default defineEventHandler(async (event) => {
 });
 
 // Retain verified sandbox exceptions without creating invoices or posting to a Shop ledger.
-async function flagForAccounting(event:StripeTypes.Event){
+async function flagForAccounting(event:StripeTypes.Event,checkoutUser?:string){
  const {error}=await getAdminSupabase().from('dev_payment_review').upsert({
-  event_id:event.id,kind:event.type,object_id:(event.data.object as any).id
+  checkout_user_id:checkoutUser||null,event_id:event.id,kind:event.type,object_id:(event.data.object as any).id
  },{onConflict:'event_id',ignoreDuplicates:true})
  if(error)throw createError({statusCode:503,statusMessage:'Payment review unavailable'})
  return {received:true,review:true}

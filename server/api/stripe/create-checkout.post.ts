@@ -1,4 +1,4 @@
-import {hasPrimary} from '~~/shared/primaryAddress.mjs'
+import {cardOptions} from '~~/shared/cardAuthentication.mjs'
 import {networkStep} from '~~/server/utils/shopNetwork'
 import {address} from "~~/shared/shopAccess.mjs";
 import {validPayToAmount} from "~~/shared/payto.mjs";
@@ -32,12 +32,6 @@ export default defineEventHandler(async (event) => {
   const user: any = await requireRequestUser(event);
   await networkStep(event,user.id,'Checkout attempt')
   const userId = String(user.id || "");
-  const {data:primaryRows,error:primaryError}=await getAdminSupabase()
-    .from('customer_addresses')
-    .select('is_primary,full_name,address_line_1,suburb,state,postcode,country')
-    .eq('user_id',userId).eq('is_primary',true)
-  if (primaryError) throw createError({statusCode:503,statusMessage:'Unable to verify your primary address. Please try again.'})
-  if (!hasPrimary(primaryRows || [])) throw createError({statusCode:409,statusMessage:'Please set a complete primary Australian address in My Account before checkout.'})
 
   rejectOversizedContentLength(event, 128 * 1024);
   const body = requireObjectBody(await readBody(event));
@@ -90,7 +84,8 @@ export default defineEventHandler(async (event) => {
   if(validation.error||!validation.data?.stamp||validation.data.skipped>0)throw createError({statusCode:503,statusMessage:"Unable to confirm products with Accounting. Please try again."})
   const processingFee=0;
   const eft=body.method==="eft"
-  if(eft?!methods?.eft_enabled:body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
+  const card=body.method==='card'
+  if(eft?!methods?.eft_enabled:card?process.env.DEV_SHOP_CARD_3DS!=='true':body.method!=="payto"||!methods?.payto_enabled)throw createError({statusCode:409,statusMessage:"Payment method unavailable"})
   const eftItems:any[]=[]
 
   // Always read the selected delivery address from the database for delivery orders.
@@ -349,7 +344,7 @@ export default defineEventHandler(async (event) => {
       pricing_level: pricingLevel.key,
       pricing_level_name: pricingLevel.name,
       abandoned_cart_id: trackedCart?.id ? String(trackedCart.id) : "",
-      checkout_kind: "store",payment_rail:eft?"eft":"payto",
+      checkout_kind: "store",payment_rail:eft?"eft":card?"card":"payto",
       expected_amount_cents: String(expectedAmountCents),
     }
   if(body.expectedCents!==expectedAmountCents||body.freightCents!==Math.round(selectedRate.price*100))
@@ -364,7 +359,7 @@ export default defineEventHandler(async (event) => {
    await recordNetwork('eft:'+reference)
    return {reference,orderId:data.order_id,total:expectedAmountCents/100}
   }
-  if(!validPayToAmount(expectedAmountCents))throw createError({statusCode:400,statusMessage:"PayTo accepts $0.50 to $10,000. Please choose EFT or contact us."});
+  if(!card&&!validPayToAmount(expectedAmountCents))throw createError({statusCode:400,statusMessage:"PayTo accepts $0.50 to $10,000. Please choose EFT or contact us."});
   const stripeSecretKey=String(process.env.STRIPE_SECRET_KEY||useRuntimeConfig().stripeSecretKey||'').trim()
   if(!/^(sk|rk)_test_\S+$/.test(stripeSecretKey))throw createError({statusCode:503})
   const {default:Stripe}=await import("stripe")
@@ -373,7 +368,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     session = await stripe.checkout.sessions.create({
-    mode: "payment",payment_method_types:["payto"],
+    mode: "payment",...(card?cardOptions():{payment_method_types:["payto"]}),
     line_items: lineItems,
     client_reference_id: userId,
     metadata: orderInfo,

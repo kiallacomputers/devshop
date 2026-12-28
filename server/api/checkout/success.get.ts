@@ -49,6 +49,9 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!order) {
+    const {data:review}=await supabase.from('dev_payment_review').select('object_id')
+      .eq('object_id',sessionId).eq('checkout_user_id',String(user.id)).limit(1).maybeSingle()
+    if(review) throw createError({statusCode:409,statusMessage:'Payment could not be verified. No order was created. Contact the shop before retrying.'})
     throw createError({
       statusCode: 404,
       statusMessage: "Your order is still being finalised.",

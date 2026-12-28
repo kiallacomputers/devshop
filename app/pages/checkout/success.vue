@@ -56,7 +56,7 @@
         <!-- Could not load details -->
         <div v-else class="px-6 py-8 sm:px-10">
           <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
-            <h2 class="font-bold">Awaiting payment confirmation</h2>
+            <h2 class="font-bold">{{ verificationIssue ? "Payment requires attention" : "Awaiting payment confirmation" }}</h2>
             <p class="mt-1 text-sm">
               {{ errorMessage || "Please check your bank approval before trying again." }}
             </p>
@@ -218,6 +218,7 @@ const supabase = useSupabaseClient();
 const loading = ref(true);
 const order = ref<any>(null);
 const errorMessage = ref("");
+const verificationIssue = ref(false);
 
 const sessionId = computed(() => String(route.query.session_id || "").trim());
 
@@ -282,6 +283,7 @@ async function loadOrder() {
     } catch (error: any) {
       const status = Number(error?.statusCode || error?.response?.status || error?.data?.statusCode || 0);
 
+      verificationIssue.value = status === 409;
       if (status === 404 && attempt < 7) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         continue;
