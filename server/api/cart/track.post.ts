@@ -1,3 +1,4 @@
+import {networkStep} from '~~/server/utils/shopNetwork'
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
@@ -21,6 +22,7 @@ export default defineEventHandler(async (event) => {
   });
 
   const user: any = await requireRequestUser(event);
+  await networkStep(event,user.id,'Cart')
   const body: any = await readBody(event);
   const rawItems = Array.isArray(body?.items) ? body.items.slice(0, MAX_CART_LINES) : [];
   const db = getAdminSupabase();

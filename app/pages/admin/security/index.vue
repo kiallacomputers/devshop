@@ -7,6 +7,7 @@
     <div v-if="loading" class="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-500">Loading security information...</div>
 
     <template v-else>
+      <ShopAccessPanel v-if="isSuperAdmin" />
       <section class="mb-6 rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
         <h2 class="text-xl font-black">My MFA recovery codes</h2>
         <p>Generate replacement codes for your own account. Previous codes will become invalid.</p>
@@ -81,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import ShopAccessPanel from '~/components/ShopAccessPanel.vue'
 definePageMeta({ layout: "admin", middleware: "admin" })
 const { adminFetch, isSuperAdmin } = useAdminFetch()
 const mfaUserId = ref("")

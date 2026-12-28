@@ -1,3 +1,4 @@
+import {networkStep} from '~~/server/utils/shopNetwork'
 import { createClient } from "@supabase/supabase-js";
 import { readBody } from "h3";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
@@ -74,6 +75,7 @@ export default defineEventHandler(async (event) => {
   });
 
   setHeader(event, "Cache-Control", "no-store, max-age=0");
+  await networkStep(event,data.user.id,'Sign in')
   setHeader(event, "Pragma", "no-cache");
   return {
     access_token: data.session.access_token,

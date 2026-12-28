@@ -48,6 +48,7 @@ const signUp = async () => {
     </p>
 
     <form class="space-y-5" @submit.prevent="signUp">
+          <p class="text-sm">For fraud prevention, we record your IP address and country at registration, sign-in and during ordering for 90 days.</p>
       <label>
         <span class="kc-field-label">Full name</span>
         <input v-model="form.fullName" type="text" autocomplete="name" required class="w-full border px-4 py-3" />

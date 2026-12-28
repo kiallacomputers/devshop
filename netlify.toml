@@ -37,3 +37,9 @@
 [functions."leader-webp"]
   node_bundler = "esbuild"
   external_node_modules = ["sharp"]
+
+
+# Run before analytics and the Nuxt origin, including on static requests.
+[[edge_functions]]
+  function = "shop-access"
+  path = "/*"

@@ -273,6 +273,7 @@
         </div>
 
 
+        <p class="mt-4 text-sm">For fraud prevention, we record your sign-in, cart, delivery quote, checkout and confirmation IP addresses and country for up to 90 days, with daily deletion of expired records.</p>
         <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:justify-end">
           <button
             type="button"

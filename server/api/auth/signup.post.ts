@@ -1,3 +1,4 @@
+import {networkStep} from '~~/server/utils/shopNetwork'
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import { readBody } from "h3";
 import { getAdminSupabase } from "../../utils/adminAuth";
@@ -61,6 +62,7 @@ export default defineEventHandler(async (event) => {
 
   // Keep the website login and sales/customer record connected. Existing manual
   // customers are matched by a unique email; otherwise create the customer profile.
+  await networkStep(event,data?.user?.id || '', 'Registration')
   const newUserId = String(data?.user?.id || "");
   let createdSalesCustomerId: string | number | null = null;
   if (newUserId) {

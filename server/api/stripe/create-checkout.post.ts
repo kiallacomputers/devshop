@@ -1,3 +1,5 @@
+import {networkStep} from '~~/server/utils/shopNetwork'
+import {address} from "~~/shared/shopAccess.mjs";
 import {validPayToAmount} from "~~/shared/payto.mjs";
 import { enforceRateLimit } from "~~/server/utils/rateLimit";
 import type StripeTypes from "stripe";
@@ -27,6 +29,7 @@ export default defineEventHandler(async (event) => {
   });
 
   const user: any = await requireRequestUser(event);
+  await networkStep(event,user.id,'Checkout attempt')
   const userId = String(user.id || "");
 
   rejectOversizedContentLength(event, 128 * 1024);
@@ -64,6 +67,18 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getAdminSupabase();
+  async function recordNetwork(session_ref:string) {
+    const ip=address(getHeader(event,'x-kc-edge-ip'))
+    const country=getHeader(event,'x-kc-edge-country') || 'ZZ'
+    try {
+      if (!ip) throw Error()
+      const {error}=await supabase.from('shop_checkout_ips').insert({session_ref,ip,country})
+      if(error && error.code!=='23505') throw Error()
+    } catch {
+      // Never trigger a duplicate order or payment over an audit failure.
+      console.error('Shop checkout network audit failed')
+    }
+  }
   const [methods,validation]=await Promise.all([accountingDelivery(),supabase.rpc("dev_validate_store")])
   if(validation.error||!validation.data?.stamp||validation.data.skipped>0)throw createError({statusCode:503,statusMessage:"Unable to confirm products with Accounting. Please try again."})
   const processingFee=0;
@@ -339,6 +354,7 @@ export default defineEventHandler(async (event) => {
    const reference='KC-'+createHash('sha256').update(JSON.stringify([userId,request,eftItems,expectedAmountCents,orderInfo])).digest('hex').slice(0,12).toUpperCase()
    const {data,error}=await supabase.rpc("dev_record_order",{p_order:{...orderInfo,customer_email:user.email,total:expectedAmountCents/100,stripe_session_id:'eft:'+reference},p_items:eftItems,p_quote_id:null,p_method:'EFT',p_reference:reference})
    if(error||!data?.order_id)throw createError({statusCode:503,statusMessage:'Unable to record EFT order'})
+   await recordNetwork('eft:'+reference)
    return {reference,orderId:data.order_id,total:expectedAmountCents/100}
   }
   if(!validPayToAmount(expectedAmountCents))throw createError({statusCode:400,statusMessage:"PayTo accepts $0.50 to $10,000. Please choose EFT or contact us."});
@@ -391,5 +407,6 @@ export default defineEventHandler(async (event) => {
     );
   }
 
+  await recordNetwork(session.id)
   return { url: session.url, sessionId: session.id };
 });

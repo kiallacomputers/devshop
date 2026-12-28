@@ -20,6 +20,7 @@
       </div>
 
       <form v-else-if="mfaFactorId && recovering" class="space-y-5" @submit.prevent="recoveryConfirm = true">
+          <p class="text-sm">For fraud prevention, we record your IP address and country at sign-in and during ordering for 90 days.</p>
         <h2 class="text-xl font-bold">Recover your account</h2>
         <p>Enter one of your saved recovery codes. This removes your old authenticator and requires you to sign in again.</p>
         <input v-model="recoveryCode" type="password" autocomplete="off" maxlength="32" pattern="[a-fA-F0-9]{32}" class="w-full border px-4 py-3" aria-label="Recovery code" required />

@@ -1,3 +1,4 @@
+import {networkStep} from '~~/server/utils/shopNetwork'
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { throwInternalError } from "~~/server/utils/internalError";
@@ -54,6 +55,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  await networkStep(event,user.id,'Confirmation',order.id)
   const { data: items, error: itemsError } = await supabase
     .from("order_items")
     .select("id, order_id, product_id, product_name, quantity, price")
