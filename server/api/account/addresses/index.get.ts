@@ -3,6 +3,7 @@ import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
 
 export default defineEventHandler(async (event) => {
+  setHeader(event,'Cache-Control','private, no-store')
   const user = await requireRequestUser(event);
 
   const supabase = getAdminSupabase();

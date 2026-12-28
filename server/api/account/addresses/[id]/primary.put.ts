@@ -1,3 +1,4 @@
+import {completeAddress} from '~~/shared/primaryAddress.mjs'
 import { throwInternalError } from "~~/server/utils/internalError";
 import { requireRequestUser } from "~~/server/utils/requestUser";
 import { getAdminSupabase } from "~~/server/utils/adminAuth";
@@ -14,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: existing, error: existingError } = await supabase
     .from("customer_addresses")
-    .select("id")
+    .select("id,full_name,address_line_1,suburb,state,postcode,country")
     .eq("id", id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Address not found." });
   }
 
+  if (!completeAddress(existing)) throw createError({statusCode:400,statusMessage:'Edit this address and complete all required fields first.'})
   const now = new Date().toISOString();
   const { error: clearError } = await supabase
     .from("customer_addresses")

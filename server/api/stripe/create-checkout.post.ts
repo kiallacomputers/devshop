@@ -1,3 +1,4 @@
+import {hasPrimary} from '~~/shared/primaryAddress.mjs'
 import {networkStep} from '~~/server/utils/shopNetwork'
 import {address} from "~~/shared/shopAccess.mjs";
 import {validPayToAmount} from "~~/shared/payto.mjs";
@@ -31,6 +32,12 @@ export default defineEventHandler(async (event) => {
   const user: any = await requireRequestUser(event);
   await networkStep(event,user.id,'Checkout attempt')
   const userId = String(user.id || "");
+  const {data:primaryRows,error:primaryError}=await getAdminSupabase()
+    .from('customer_addresses')
+    .select('is_primary,full_name,address_line_1,suburb,state,postcode,country')
+    .eq('user_id',userId).eq('is_primary',true)
+  if (primaryError) throw createError({statusCode:503,statusMessage:'Unable to verify your primary address. Please try again.'})
+  if (!hasPrimary(primaryRows || [])) throw createError({statusCode:409,statusMessage:'Please set a complete primary Australian address in My Account before checkout.'})
 
   rejectOversizedContentLength(event, 128 * 1024);
   const body = requireObjectBody(await readBody(event));

@@ -25,34 +25,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Address not found." });
   }
 
+  if (existing.is_primary) throw createError({statusCode:409,statusMessage:'Choose a different primary address before deleting this one.'})
   const { error } = await supabase
     .from("customer_addresses")
     .delete()
+    .eq("is_primary", false)
     .eq("id", id)
     .eq("user_id", userId);
 
   if (error) throwInternalError(event, "CUSTOMER ADDRESS [ID].DELETE", error, "Unable to complete your address request. Please try again.");
-
-  if (existing.is_primary) {
-    const { data: replacement, error: replacementError } = await supabase
-      .from("customer_addresses")
-      .select("id")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (replacementError) throwInternalError(event, "CUSTOMER ADDRESS [ID].DELETE", replacementError, "Unable to complete your address request. Please try again.");
-
-    if (replacement?.id) {
-      const { error: promoteError } = await supabase
-        .from("customer_addresses")
-        .update({ is_primary: true, updated_at: new Date().toISOString() })
-        .eq("id", replacement.id)
-        .eq("user_id", userId);
-      if (promoteError) throwInternalError(event, "CUSTOMER ADDRESS [ID].DELETE", promoteError, "Unable to complete your address request. Please try again.");
-    }
-  }
 
   return { success: true };
 });

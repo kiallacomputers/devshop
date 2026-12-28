@@ -1,6 +1,7 @@
 <template>
   <div v-if="!accountSession" class="kc-page py-16 text-center">
-    <h1 class="kc-title text-3xl">My Account</h1>
+    <h1 class="kc-title text-3xl">{{ requiredPrimary ? 'Set your primary address' : 'My Account' }}</h1>
+      <p v-if="requiredPrimary" class="mt-2 text-slate-700">Choose a saved Australian address or add one to continue. You can still choose a different delivery address or pickup at checkout.</p>
     <p class="my-4 text-slate-600">Sign in to view your orders and saved addresses.</p>
     <NuxtLink class="kc-btn-primary" to="/auth/signin?redirect=/account">Sign in</NuxtLink>
     <NuxtLink class="kc-link mt-4 block" to="/">Continue shopping</NuxtLink>
@@ -20,6 +21,7 @@
     <div v-else-if="errorMessage" class="kc-alert kc-alert-error">
       <h2 class="text-xl font-bold text-red-700 mb-2">Unable to load your account</h2>
       <p class="text-red-600">{{ errorMessage }}</p>
+      <button v-if="requiredPrimary" class="kc-btn-secondary mt-3" @click="loadAccount">Try again</button>
     </div>
 
     <div v-else>
@@ -31,7 +33,7 @@
         {{ addressError }}
       </div>
 
-            <div class="mb-5 lg:hidden">
+            <div v-if="!requiredPrimary" class="mb-5 lg:hidden">
         <label class="mb-2 block text-sm font-bold text-slate-700" for="account-section-mobile">
           Account Section
         </label>
@@ -47,8 +49,8 @@
         </select>
       </div>
 
-      <div class="grid items-start gap-8 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]">
-        <aside class="sticky top-24 hidden lg:block">
+      <div :class="requiredPrimary ? 'max-w-4xl' : 'grid items-start gap-8 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]'">
+        <aside v-if="!requiredPrimary" class="sticky top-24 hidden lg:block">
           <nav class="overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" aria-label="My Account sections">
             <p class="px-3 pb-2 pt-1 text-[11px] font-black uppercase tracking-[0.15em] text-slate-400">
               My Account
@@ -286,7 +288,7 @@
               <h3 class="text-lg font-bold text-slate-900">{{ editingAddressId ? 'Edit Delivery Address' : 'Add Delivery Address' }}</h3>
               <p class="text-sm text-slate-500 mt-1">Fields marked * are required.</p>
             </div>
-            <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-800" @click="cancelAddressForm">Cancel</button>
+            <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-800" v-if="!requiredPrimary || addresses.length" @click="cancelAddressForm">Cancel</button>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -335,7 +337,7 @@
           </div>
 
           <label class="mt-5 flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
-            <input v-model="addressForm.is_primary" type="checkbox" class="h-4 w-4" :disabled="editingPrimary" />
+            <input v-model="addressForm.is_primary" type="checkbox" class="h-4 w-4" :disabled="editingPrimary || requiredPrimary" />
             <div>
               <span class="font-semibold text-slate-700">Make this my primary delivery address</span>
               <p v-if="editingPrimary" class="text-xs text-slate-500 mt-0.5">This is already your primary address. Choose “Make Primary” on another address to change it.</p>
@@ -343,9 +345,9 @@
           </label>
 
           <div class="mt-5 flex justify-end gap-3">
-            <button type="button" class="kc-btn-secondary !py-2.5 !px-4" @click="cancelAddressForm">Cancel</button>
+            <button type="button" class="kc-btn-secondary !py-2.5 !px-4" v-if="!requiredPrimary || addresses.length" @click="cancelAddressForm">Cancel</button>
             <button type="button" :disabled="savingAddress" class="rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50" @click="saveAddress">
-              {{ savingAddress ? 'Saving...' : editingAddressId ? 'Save Changes' : 'Save Address' }}
+              {{ savingAddress ? 'Saving...' : requiredPrimary ? 'Save primary address and continue' : editingAddressId ? 'Save Changes' : 'Save Address' }}
             </button>
           </div>
         </div>
@@ -381,11 +383,11 @@
             </div>
 
             <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
-              <button v-if="!address.is_primary" type="button" :disabled="primaryAddressId === String(address.id)" class="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50" @click="makePrimary(address)">
+              <button v-if="!address.is_primary && completeAddress(address)" type="button" :disabled="primaryAddressId === String(address.id)" class="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50" @click="makePrimary(address)">
                 {{ primaryAddressId === String(address.id) ? 'Saving...' : 'Make Primary' }}
               </button>
               <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" @click="editAddress(address)">Edit</button>
-              <button type="button" :disabled="deletingAddressId === String(address.id)" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50" @click="deleteAddress(address)">
+              <button type="button" v-if="!address.is_primary && !requiredPrimary" :disabled="deletingAddressId === String(address.id)" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50" @click="deleteAddress(address)">
                 {{ deletingAddressId === String(address.id) ? 'Deleting...' : 'Delete' }}
               </button>
             </div>
@@ -435,6 +437,17 @@
 </template>
 
 <script setup lang="ts">
+import {completeAddress,hasPrimary} from '~~/shared/primaryAddress.mjs'
+const {requiredPrimary=false}=defineProps<{requiredPrimary?:boolean}>()
+const destination=useState('primary-address-destination',()=> '')
+const verified=useState('primary-address-user',()=> '')
+async function continueShopping() {
+  if (!requiredPrimary || !hasPrimary(addresses.value)) return
+  const target=destination.value || '/'
+  destination.value=''
+  verified.value=user.value.id
+  await navigateTo(target,{replace:true})
+}
 const dialog = useAppDialog();
 useSeoMeta({ robots: "noindex, nofollow" });
 const accountSession = useSupabaseUser();
@@ -452,7 +465,7 @@ const accountSections = [
   { id: "account-information", label: "Account Information" },
 ];
 
-const activeAccountSection = ref("account-overview");
+const activeAccountSection = ref(requiredPrimary ? 'account-addresses' : 'account-overview');
 
 const handleAccountSectionSelect = (event: Event) => {
   activeAccountSection.value = (event.target as HTMLSelectElement).value;
@@ -534,7 +547,8 @@ function openAddAddress() {
   addressError.value = "";
   successMessage.value = "";
   resetAddressForm();
-  addressForm.is_primary = addresses.value.length === 0;
+  addressForm.is_primary = requiredPrimary || !hasPrimary(addresses.value);
+  if (requiredPrimary) addressForm.state = '';
   showAddressForm.value = true;
 }
 
@@ -557,7 +571,7 @@ function editAddress(address: any) {
     state: address.state || "VIC",
     postcode: address.postcode || "",
     phone: address.phone || "",
-    is_primary: Boolean(address.is_primary),
+    is_primary: requiredPrimary || Boolean(address.is_primary),
   });
   showAddressForm.value = true;
   nextTick(() => window.scrollTo({ top: 0, behavior: "smooth" }));
@@ -592,6 +606,7 @@ async function saveAddress() {
     }
     await loadAddresses();
     cancelAddressForm();
+    await continueShopping();
   } catch (error: any) {
     addressError.value = error?.data?.statusMessage || error?.message || "Unable to save delivery address.";
   } finally {
@@ -606,6 +621,7 @@ async function makePrimary(address: any) {
   try {
     await accountFetch(`/api/account/addresses/${address.id}/primary`, { method: "PUT" });
     await loadAddresses();
+    await continueShopping();
     successMessage.value = `${address.label || "Delivery address"} is now your primary address.`;
   } catch (error: any) {
     addressError.value = error?.data?.statusMessage || error?.message || "Unable to change the primary address.";
@@ -733,6 +749,14 @@ async function loadAccount() {
       return;
     }
     user.value = currentUser;
+    if (requiredPrimary) {
+      await loadAddresses();
+      if (hasPrimary(addresses.value)) return await continueShopping();
+      const primary = addresses.value.find(a => a.is_primary);
+      if (primary) editAddress(primary);
+      else if (!addresses.value.length) openAddAddress();
+      return;
+    }
 
     const [addressResult, orderResult, pricingResult, profileResult, dashboardResult, wishlistResult, backInStockResult] = await Promise.all([
       accountFetch<any[]>("/api/account/addresses"),
