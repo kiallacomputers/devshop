@@ -9,7 +9,7 @@
       <p>Scan this QR code using your authenticator app.</p>
       <img :src="qrCode" alt="Authenticator enrolment QR code" width="220" height="220" />
       <label class="block">Six-digit code
-        <input v-model="code" class="w-full border p-3" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+        <input v-focus-code v-model="code" class="w-full border p-3" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
       </label>
       <button :disabled="busy" class="kc-btn-primary" type="submit">Verify authenticator</button>
     </form>
@@ -24,6 +24,8 @@
   </div>
 </template>
 <script setup lang="ts">
+const vFocusCode = { mounted(input: HTMLInputElement) { input.focus() } }
+
 definePageMeta({ layout: "auth" });
 useSeoMeta({ robots: "noindex, nofollow" });
 const supabase = useSupabaseClient();

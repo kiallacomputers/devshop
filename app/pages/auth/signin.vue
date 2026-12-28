@@ -30,7 +30,7 @@
       <form v-else-if="mfaFactorId" class="space-y-5" @submit.prevent="verifyMfa">
         <h2 class="text-xl font-bold">Two-factor authentication</h2>
         <p class="text-sm text-slate-600">Enter the six-digit code from your authenticator app.</p>
-        <input v-model="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="w-full border px-4 py-3" aria-label="Authenticator code" required />
+        <input v-focus-code v-model="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="w-full border px-4 py-3" aria-label="Authenticator code" required />
         <div v-if="errorMessage" class="kc-alert kc-alert-error" role="alert">{{ errorMessage }}</div>
         <button type="submit" :disabled="loading" class="kc-btn-primary w-full min-h-[48px]">Verify code</button>
         <button type="button" :disabled="loading" class="kc-link" @click="recovering = true; mfaCode = ''; errorMessage = ''">Lost access to your authenticator?</button>
@@ -81,6 +81,8 @@
 </template>
 
 <script setup lang="ts">
+const vFocusCode = { mounted(input: HTMLInputElement) { input.focus() } }
+
 useSeoMeta({ robots: "noindex, nofollow" });
 definePageMeta({ layout: "auth" });
 const supabase = useSupabaseClient();
