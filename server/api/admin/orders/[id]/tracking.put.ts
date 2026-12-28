@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
       tracking_events: trackingNumber ? [] : null,
     })
     .eq("id", id)
+    .is("signature_service_confirmed_at",null)
     .select("id, tracking_number, carrier, tracking_status, tracking_last_checked_at, tracking_events")
     .single();
 
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event) => {
     console.error("SAVE ORDER TRACKING ERROR:", error);
     throw createError({
       statusCode: 500,
-      statusMessage: error.message || "Unable to save tracking number.",
+      statusMessage: error.code==="PGRST116"?"Tracking is locked after confirming signature service.": "Unable to save tracking number.",
     });
   }
 

@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
       shipping_suburb,
       shipping_state,
       shipping_country,
-      tracking_number,
+      signature_service_confirmed_at, tracking_number,
       carrier,
       tracking_status,
       tracking_last_checked_at,

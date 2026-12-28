@@ -6,7 +6,7 @@
  <p class="font-semibold text-amber-800">Sandbox only. Do not transfer money.</p>
  <p>Amount {{currency(eftReceipt.total)}} · Reference <strong>{{eftReceipt.reference}}</strong></p>
  <p>KC Accounting will confirm the deposit. Your order stays pending until then.</p>
- <NuxtLink to="/account" class="kc-link">View my orders</NuxtLink>
+ <NuxtLink :to="`/account/orders/${eftReceipt.orderId}`" class="kc-link">View order and EFT reference</NuxtLink>
 </section>
 <div v-else-if="!cart.items.length" class="text-center py-16">
         <h1 class="kc-title text-3xl mb-4">Your cart is empty</h1>
@@ -271,6 +271,7 @@
             <span>{{ currency(gstIncluded) }}</span>
           </div>
           <div class="flex items-center justify-between border-t pt-3 text-xl font-black sm:text-2xl"><span>Total</span><span>{{ currency(grandTotal) }}</span></div>
+          <p v-if="fulfilmentMethod==='delivery' && selectedRate && requiresSignature({total:grandTotal})" class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>Signature required on delivery.</strong> Please have someone available to sign for orders over $100 including freight.</p>
           </div>
         </div>
 
@@ -293,6 +294,7 @@
 </template>
 
 <script setup lang="ts">
+import {requiresSignature} from '~~/shared/signature.mjs'
 import { showStorefrontGst } from '~/utils/storefrontPricing';
 const dialog = useAppDialog();
 useSeoMeta({ robots: "noindex, nofollow" });

@@ -1,3 +1,4 @@
+import {requiresSignature} from '~~/shared/signature.mjs'
 import { getAdminSupabase, requireAdmin } from "~~/server/utils/adminAuth";
 import { calculateMyPostParcel, csvCell, requireMyPostSenderConfig } from "~~/server/utils/mypostCsv";
 
@@ -14,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: order, error: orderError } = await supabase
     .from("orders")
-    .select(`id, customer_email, customer_name, shipping_name, shipping_address_line_1,
+    .select(`id, total, customer_email, customer_name, shipping_name, shipping_address_line_1,
       shipping_address_line_2, shipping_suburb, shipping_state, shipping_postcode,
       shipping_method, shipping_service_code`)
     .eq("id", id)
@@ -118,7 +119,7 @@ export default defineEventHandler(async (event) => {
     parcel.height,
     itemDescription,
     "NO",
-    "NO",
+    requiresSignature(order) ? "YES" : "NO",
   ];
 
   const csv = `${headers.map(csvCell).join(",")}\r\n${values.map(csvCell).join(",")}\r\n`;

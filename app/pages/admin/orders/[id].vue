@@ -131,6 +131,14 @@
             <p class="mt-2 text-sm text-slate-500">
               Payment and invoicing are managed in Accounting. Only paid orders can be fulfilled.
             </p>
+            <div v-if="requiresSignature(order)" class="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <strong>Signature on delivery required</strong>
+              <p>Check the label or supplier booking. For local delivery, collect a signature in person.</p>
+              <p v-if="order.signature_service_confirmed_at">Signature service confirmed {{ new Date(order.signature_service_confirmed_at).toLocaleString("en-AU") }}</p>
+              <label v-if="isLocalDelivery" class="mt-2 block"><input type="checkbox" v-model="signatureConfirmed"> I will collect a signature at handover.</label>
+              <label v-else-if="order.tracking_number" class="mt-2 block"><input type="checkbox" v-model="signatureConfirmed"> Signature service arranged for {{ order.tracking_number }}</label>
+              <p v-else>Save tracking before confirming the signature service.</p>
+            </div>
 
             <div class="mt-5">
               <label class="mb-2 block text-sm font-semibold text-slate-700">
@@ -151,7 +159,7 @@
 
               <button
                 type="button"
-                :disabled="savingStatus || !statusChanged"
+                :disabled="savingStatus || !statusChanged || (selectedStatus==='shipping' && requiresSignature(order) && !signatureConfirmed)"
                 class="mt-4 w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 @click="saveStatus"
               >
@@ -430,7 +438,7 @@
 
                 <button
                   type="button"
-                  :disabled="savingTracking"
+                  :disabled="savingTracking || !!order.signature_service_confirmed_at"
                   class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   @click="saveTracking"
                 >
@@ -455,7 +463,7 @@
               <div v-if="order.tracking_number" class="mt-5 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  :disabled="savingStatus || !['paid','processing'].includes(String(order.status).toLowerCase())"
+                  :disabled="savingStatus || (requiresSignature(order) && !signatureConfirmed) || !['paid','processing'].includes(String(order.status).toLowerCase())"
                   class="rounded-lg bg-purple-600 px-4 py-2.5 font-semibold text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
                   @click="markShipped"
                 >
@@ -519,6 +527,7 @@
 </template>
 
 <script setup lang="ts">
+import {requiresSignature} from "~~/shared/signature.mjs"
 definePageMeta({ layout: "admin",
   middleware: "admin",
 });
@@ -550,6 +559,7 @@ type Order = {
   shipping_suburb?: string | null;
   shipping_state?: string | null;
   shipping_country?: string | null;
+  signature_service_confirmed_at?:string|null;
   tracking_number?: string | null;
   carrier?: string | null;
   tracking_status?: string | null;
@@ -589,6 +599,10 @@ const order = ref<Order | null>(null);
 const loading = ref(true);
 const errorMessage = ref("");
 
+const signatureConfirmed=ref(false)
+watch(()=>[order.value?.id,order.value?.tracking_number],([id,tracking],[prevId,prevTracking])=>{
+ if(id!==prevId||tracking!==prevTracking) signatureConfirmed.value=false
+})
 const selectedStatus = ref("paid");
 const savingStatus = ref(false);
 const statusMessage = ref("");
@@ -600,7 +614,7 @@ const trackingMessage = ref("");
 
 const isLocalDelivery = computed(() => {
   const code = String(order.value?.shipping_service_code || "").toUpperCase();
-  return code.startsWith("LOCAL_") || code === "FREE_DELIVERY" || code === "STORE_PICKUP";
+  return code.startsWith("LOCAL_") || code === "STORE_PICKUP";
 });
 
 const deliveryAddress = computed(() => {
@@ -722,7 +736,7 @@ const saveStatus = async () => {
       {
         method: "PUT",
         body: {
-          status: selectedStatus.value,
+          status: selectedStatus.value,signatureConfirmed:signatureConfirmed.value,signatureTracking:order.value.tracking_number,
         },
       },
     );
@@ -794,7 +808,7 @@ const updateOrderStatus = async (status: "shipping" | "delivered") => {
       `/api/admin/orders/${order.value.id}`,
       {
         method: "PUT",
-        body: { status },
+        body: { status,signatureConfirmed:signatureConfirmed.value,signatureTracking:order.value.tracking_number },
       },
     );
 

@@ -1,3 +1,4 @@
+import {requiresSignature} from '~~/shared/signature.mjs'
 import { escapeHtml, sendDomainEmail } from "~~/server/utils/domainEmail";
 
 
@@ -110,6 +111,7 @@ export async function sendOrderEmails(order: OrderEmailData) {
 <p>Thank you for your order. Your payment has been received successfully.</p>
 <p style="margin:6px 0;"><strong>Order:</strong> #${escapeHtml(order.id)}</p>
 ${delivery}
+${requiresSignature(order)?'<p><strong>Signature required on delivery.</strong> Please have someone available to sign.</p>':''}
 ${addressHtml(order)}
 <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:14px;"><thead><tr style="background:#f1f5f9;"><th style="padding:12px;text-align:left;">Product</th><th style="padding:12px;text-align:center;">Qty</th><th style="padding:12px;text-align:right;">Price</th><th style="padding:12px;text-align:right;">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
 ${totalsHtml(order)}
@@ -134,6 +136,7 @@ ${totalsHtml(order)}
 <p><strong>Customer:</strong> ${escapeHtml(customerName)}</p>
 <p><strong>Email:</strong> ${escapeHtml(order.customer_email)}</p>
 ${delivery}
+${requiresSignature(order)?'<p><strong>Signature required on delivery.</strong> Please have someone available to sign.</p>':''}
 ${addressHtml(order)}
 <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:14px;"><thead><tr style="background:#f1f5f9;"><th style="padding:12px;text-align:left;">Product</th><th style="padding:12px;text-align:center;">Qty</th><th style="padding:12px;text-align:right;">Price</th><th style="padding:12px;text-align:right;">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
 ${totalsHtml(order)}
@@ -165,6 +168,8 @@ ${totalsHtml(order)}
 }
 
 export type ShipmentNotificationData = {
+  total?: number;
+  shipping_service_code?:string|null;
   id: string | number;
   customer_email: string;
   customer_name?: string | null;
@@ -205,6 +210,7 @@ export async function sendShippingNotification(order: ShipmentNotificationData) 
 <div style="padding:28px;">
 <p>Hi ${escapeHtml(name)},</p>
 <p>Your order has been prepared and lodged for delivery with Australia Post.</p>
+${requiresSignature(order)?'<p><strong>Signature required on delivery.</strong> Please have someone available to sign.</p>':''}
 <p><strong>Tracking number:</strong> ${escapeHtml(order.tracking_number)}</p>
 ${order.shipping_method ? `<p><strong>Delivery service:</strong> ${escapeHtml(order.shipping_method)}</p>` : ""}
 <p style="margin:22px 0;"><a href="${trackingUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700;">Track your parcel</a></p>
@@ -230,6 +236,7 @@ export async function sendDeliveredNotification(order: ShipmentNotificationData)
 <div style="padding:28px;">
 <p>Hi ${escapeHtml(name)},</p>
 <p>Your parcel has been marked as delivered.</p>
+${requiresSignature(order)?'<p><strong>Signature required on delivery.</strong> Please have someone available to sign.</p>':''}
 <p><strong>Tracking number:</strong> ${escapeHtml(order.tracking_number)}</p>
 ${shipmentAddressHtml(order)}
 <p style="margin-top:24px;">Thank you for shopping with Kialla Computers.</p>

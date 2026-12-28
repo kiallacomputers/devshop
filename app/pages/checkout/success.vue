@@ -120,6 +120,7 @@
                     <p v-if="order.shipping_country && order.shipping_country !== 'AU'">{{ order.shipping_country }}</p>
                   </div>
 
+                  <p v-if="requiresSignature(order)" class="mt-2 text-sm font-semibold text-amber-800">Signature required on delivery. Please have someone available to sign.</p>
                   <p v-if="order.shipping_method" class="mt-3 text-sm text-slate-500">
                     {{ isStorePickup ? "Pickup method" : "Delivery service" }}: <span class="font-semibold text-slate-700">{{ order.shipping_method }}</span>
                   </p>
@@ -209,6 +210,7 @@
 </template>
 
 <script setup lang="ts">
+import {requiresSignature} from '~~/shared/signature.mjs'
 import { showStorefrontGst } from '~/utils/storefrontPricing';
 useSeoMeta({ robots: "noindex, nofollow" });
 const cart = useCartStore();

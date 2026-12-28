@@ -28,8 +28,8 @@ export type StorePickupOption = {
   instructions: string;
 };
 
-export async function accountingDelivery(zip=''){
- const {data,error}=await getAdminSupabase().rpc('dev_delivery_policy',{zip})
+export async function accountingDelivery(zip='',cart?:FreightCartItem[]){
+ const {data,error}=await getAdminSupabase().rpc(cart?'dev_cart_delivery':'dev_delivery_policy',cart?{zip,cart}:{zip})
  if(error||!data?.freight||typeof data.freight.enabled!=='boolean')throw createError({statusCode:503,statusMessage:'Delivery settings are unavailable. Please try again.'})
  return data
 }
@@ -156,7 +156,9 @@ export const calculateFreightOptions = async ({
   // FREIGHT SETTINGS
   // ========================================
 
-  const policy=await accountingDelivery(destinationPostcode)
+  // Only base products can be mapped unambiguously to a Leader supplier line.
+  const plain=Array.isArray(items) && items.every(i=>i.variantId==null && !i.addonOptionIds?.length)
+  const policy=await accountingDelivery(destinationPostcode,plain && cartItems.length<=100?cartItems:undefined)
   const settings=policy.freight
   if (settings.enabled === false) {
     return {
@@ -207,6 +209,12 @@ export const calculateFreightOptions = async ({
   }
 
   // ========================================
+  // A direct supplier delivery needs no Australia Post parcel.
+  if(policy.leaderFree===true){
+    return {postcode:destinationPostcode,originPostcode,freeDelivery:true,package:null,
+      rates:[{code:'LEADER_DROPSHIP_FREE',name:'Free delivery - supplier direct',price:0,free:true}] satisfies FreightRate[]}
+  }
+
   // LOAD PRODUCT PARCEL DATA
   // ========================================
 
