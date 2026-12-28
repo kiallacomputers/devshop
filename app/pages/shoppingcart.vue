@@ -385,7 +385,10 @@ const gstIncluded = computed(() => grandTotal.value / 11);
 
 const currency = (value: unknown) => new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(value || 0));
 
+let freightRequest=0
 function resetFreight() {
+  freightRequest++
+  quoting.value=false
   freightRates.value = [];
   selectedServiceCode.value = "";
   freightError.value = "";
@@ -443,7 +446,7 @@ watch(
   async (method) => {
     freightError.value = "";
     if (method === "pickup") {
-      freightRates.value = [];
+      resetFreight();
       selectedServiceCode.value = "STORE_PICKUP";
       return;
     }
@@ -463,7 +466,7 @@ watch(
 );
 
 watch(
-  () => cart.items.map((item: any) => ({ id: item.id, variantId: item.variantId || null, quantity: item.quantity })),
+  () => cart.items.map((item: any) => ({ id: item.id, variantId: item.variantId || null, quantity: item.quantity,addons:(item.selectedAddons||[]).map((a:any)=>a.id) })),
   async () => {
     resetFreight();
     if (fulfilmentMethod.value === "delivery" && selectedAddress.value && cart.items.length) {
@@ -499,6 +502,7 @@ async function refreshCustomerPrices() {
 
 async function getFreightQuote() {
   if (fulfilmentMethod.value !== "delivery" || !selectedAddress.value) return;
+  const request=++freightRequest
   quoting.value = true;
   freightError.value = "";
   freightRates.value = [];
@@ -512,12 +516,14 @@ async function getFreightQuote() {
         postcode: selectedAddress.value.postcode,
       },
     });
+    if(request!==freightRequest)return
     freightRates.value = response.rates || [];
     selectedServiceCode.value = freightRates.value[0]?.code || "";
   } catch (error: any) {
+    if(request!==freightRequest)return
     freightError.value = error?.data?.statusMessage || error?.message || "Unable to calculate delivery.";
   } finally {
-    quoting.value = false;
+    if(request===freightRequest)quoting.value = false;
   }
 }
 
@@ -570,8 +576,27 @@ async function checkout() {
   }
 }
 
+let mounted=false
 onMounted(async () => {
   await refreshCustomerPrices();
+  mounted=true
+  await loadCheckoutOptions()
+})
+watch(()=>checkoutUser.value?.id||checkoutUser.value?.sub,async id=>{
+  if(!mounted)return
+  resetFreight()
+  addresses.value=[]
+  selectedAddressId.value=''
+  method.value=''
+  methods.value={payto:false,eft:false,card:false}
+  pickupOption.value=null
+  eftReceipt.value=null
+  if(id){
+    await refreshCustomerPrices()
+    await loadCheckoutOptions()
+  }
+})
+async function loadCheckoutOptions(){
   if (!checkoutUser.value) return;
   try {
     const settings=await authenticatedFetch<any>("/api/account/checkout-settings")
@@ -586,5 +611,5 @@ onMounted(async () => {
     pickupOption.value = null;
   }
   await loadAddresses();
-});
+}
 </script>
