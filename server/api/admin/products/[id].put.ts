@@ -51,10 +51,10 @@ export default defineEventHandler(async (event) => {
   const lowStockLevel = Number(body?.low_stock_level);
   const reorderLevel = Number(body?.reorder_level);
   const targetStockLevel = Number(body?.target_stock_level);
-  const weightKg = Number(body?.weight_kg);
-  const lengthCm = Number(body?.length_cm);
-  const widthCm = Number(body?.width_cm);
-  const heightCm = Number(body?.height_cm);
+  const weightKg = body?.weight_kg === undefined ? undefined : Number(body.weight_kg);
+  const lengthCm = body?.length_cm === undefined ? undefined : Number(body.length_cm);
+  const widthCm = body?.width_cm === undefined ? undefined : Number(body.width_cm);
+  const heightCm = body?.height_cm === undefined ? undefined : Number(body.height_cm);
   const relatedProductIds = normaliseRelatedProductIds(body?.related_product_ids);
   const standardPricingLevel = await getStandardPricingLevel();
   const sellMarkupPercent = standardPricingLevel.markupPercent;
@@ -91,6 +91,7 @@ export default defineEventHandler(async (event) => {
   for (const [label, value] of [
     ["Weight", weightKg], ["Length", lengthCm], ["Width", widthCm], ["Height", heightCm],
   ] as const) {
+    if (value === undefined) continue // An omitted parcel field retains its stored value.
     if (!Number.isFinite(value) || value <= 0) {
       throw createError({ statusCode: 400, statusMessage: `${label} must be greater than 0` });
     }
@@ -124,10 +125,10 @@ export default defineEventHandler(async (event) => {
     low_stock_level: lowStockLevel,
     reorder_level: reorderLevel,
     target_stock_level: targetStockLevel,
-    weight_kg: weightKg,
-    length_cm: lengthCm,
-    width_cm: widthCm,
-    height_cm: heightCm,
+    ...(weightKg === undefined ? {} : { weight_kg: weightKg }),
+    ...(lengthCm === undefined ? {} : { length_cm: lengthCm }),
+    ...(widthCm === undefined ? {} : { width_cm: widthCm }),
+    ...(heightCm === undefined ? {} : { height_cm: heightCm }),
     active: body?.active !== false,
     featured: body?.featured === true,
     refurbished: body?.refurbished === true,

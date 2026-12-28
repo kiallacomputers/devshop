@@ -374,17 +374,22 @@
       <section v-show="showAdvanced" id="freight" class="product-section rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
         <h2 class="text-lg font-bold text-slate-900">Freight Measurements</h2>
         <p class="mt-1 text-sm text-slate-500">
-          Used to calculate Australia Post parcel rates. Enter the packed weight and dimensions for one unit.
+          Enter the actual packed weight and dimensions for one unit. Cubic weight is calculated separately.
+          <span v-if="props.mode === 'edit'">Blank fields leave saved measurements unchanged.</span>
+        </p>
+        <p class="mt-3 text-sm text-slate-700" aria-live="polite">
+          Australia Post cubic weight · <strong>{{ cubicLabel(cubicKg(form)) }}</strong>
+          <span v-if="!Number(form.weight_kg)"> · Physical weight missing</span>
         </p>
 
         <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <label>
             <span class="mb-1.5 block text-sm font-semibold text-slate-700">
-              Weight (kg) *
+              Packed weight (kg)<span v-if="props.mode === 'create'"> *</span>
             </span>
             <input
               v-model="form.weight_kg"
-              required
+              :required="props.mode === 'create'"
               min="0.001"
               step="0.001"
               type="number"
@@ -394,11 +399,11 @@
 
           <label>
             <span class="mb-1.5 block text-sm font-semibold text-slate-700">
-              Length (cm) *
+              Length (cm)<span v-if="props.mode === 'create'"> *</span>
             </span>
             <input
               v-model="form.length_cm"
-              required
+              :required="props.mode === 'create'"
               min="0.1"
               step="0.1"
               type="number"
@@ -408,11 +413,11 @@
 
           <label>
             <span class="mb-1.5 block text-sm font-semibold text-slate-700">
-              Width (cm) *
+              Width (cm)<span v-if="props.mode === 'create'"> *</span>
             </span>
             <input
               v-model="form.width_cm"
-              required
+              :required="props.mode === 'create'"
               min="0.1"
               step="0.1"
               type="number"
@@ -422,11 +427,11 @@
 
           <label>
             <span class="mb-1.5 block text-sm font-semibold text-slate-700">
-              Height (cm) *
+              Height (cm)<span v-if="props.mode === 'create'"> *</span>
             </span>
             <input
               v-model="form.height_cm"
-              required
+              :required="props.mode === 'create'"
               min="0.1"
               step="0.1"
               type="number"
@@ -721,6 +726,7 @@
 </template>
 
 <script setup lang="ts">
+import { cubicKg, cubicLabel } from '../cubicWeight.mjs'
 const props = defineProps<{
   mode: "create" | "edit";
   productId?: string;
@@ -871,10 +877,10 @@ const form = reactive({
   low_stock_level: "2",
   reorder_level: "3",
   target_stock_level: "5",
-  weight_kg: "1.000",
-  length_cm: "30.0",
-  width_cm: "20.0",
-  height_cm: "10.0",
+  weight_kg: "",
+  length_cm: "",
+  width_cm: "",
+  height_cm: "",
   active: true,
   featured: false,
   refurbished: false,
@@ -1132,10 +1138,10 @@ const loadForm = async () => {
       form.target_stock_level = product.target_stock_level == null ? "5" : String(product.target_stock_level);
       const mappings: any = await adminFetch(`/api/admin/products/${props.productId}/suppliers`);
       supplierRows.value = (Array.isArray(mappings) ? mappings : []).map((x:any) => ({ key: ++supplierRowKey, supplier_id: String(x.supplier_id), supplier_sku: x.supplier_sku || "", buy_price_ex_gst: x.buy_price_ex_gst == null ? "" : String(x.buy_price_ex_gst), is_primary: x.is_primary === true }));
-      form.weight_kg = product.weight_kg == null ? "1.000" : String(product.weight_kg);
-      form.length_cm = product.length_cm == null ? "30.0" : String(product.length_cm);
-      form.width_cm = product.width_cm == null ? "20.0" : String(product.width_cm);
-      form.height_cm = product.height_cm == null ? "10.0" : String(product.height_cm);
+      form.weight_kg = product.weight_kg == null ? "" : String(product.weight_kg);
+      form.length_cm = product.length_cm == null ? "" : String(product.length_cm);
+      form.width_cm = product.width_cm == null ? "" : String(product.width_cm);
+      form.height_cm = product.height_cm == null ? "" : String(product.height_cm);
       form.active = product.active !== false;
       form.featured = product.featured === true;
       form.refurbished = product.refurbished === true;
@@ -1236,10 +1242,10 @@ const saveProduct = async (mode: "close" | "continue" | "add-another" = "close")
       low_stock_level: Number(form.low_stock_level),
       reorder_level: Number(form.reorder_level),
       target_stock_level: Number(form.target_stock_level),
-      weight_kg: Number(form.weight_kg),
-      length_cm: Number(form.length_cm),
-      width_cm: Number(form.width_cm),
-      height_cm: Number(form.height_cm),
+      weight_kg: props.mode === "edit" && form.weight_kg === "" ? undefined : Number(form.weight_kg),
+      length_cm: props.mode === "edit" && form.length_cm === "" ? undefined : Number(form.length_cm),
+      width_cm: props.mode === "edit" && form.width_cm === "" ? undefined : Number(form.width_cm),
+      height_cm: props.mode === "edit" && form.height_cm === "" ? undefined : Number(form.height_cm),
       images: imageUrls.value,
       description,
       related_product_ids: relatedProductIds.value,
