@@ -379,7 +379,7 @@
         </p>
         <p class="mt-3 text-sm text-slate-700" aria-live="polite">
           Australia Post cubic weight · <strong>{{ cubicLabel(cubicKg(form)) }}</strong>
-          <span v-if="!Number(form.weight_kg)"> · Physical weight missing</span>
+          <span v-if="!(Number(form.weight_kg) > 0) && cubicKg(form)"> · Used as estimated packed weight for freight</span>
         </p>
 
         <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

@@ -234,6 +234,7 @@ export const calculateFreightOptions = async ({
       active,
       stock,
       weight_kg,
+      cubic_weight_kg,
       length_cm,
       width_cm,
       height_cm
@@ -281,6 +282,7 @@ export const calculateFreightOptions = async ({
   // ========================================
 
   let totalWeight = 0;
+  let weightEstimated = false;
   let parcelLength = 0;
   let parcelWidth = 0;
   let parcelHeight = 0;
@@ -306,8 +308,12 @@ export const calculateFreightOptions = async ({
     // Back orders are allowed, so freight must still be calculated when the
     // requested quantity is greater than the current on-hand stock.
 
+    // Use the generated carton weight only for quoting. Preserve the measured field.
+    const measured = Number(product.weight_kg);
+    const useCubic = !Number.isFinite(measured) || measured <= 0;
+    if (useCubic) weightEstimated = true;
     const weight = positiveNumber(
-      product.weight_kg,
+      useCubic ? product.cubic_weight_kg : measured,
       `${product.name} weight`,
     );
 
@@ -345,7 +351,8 @@ export const calculateFreightOptions = async ({
   // Australia Post accepts decimals; keep values
   // concise to avoid floating-point noise.
   const packageDetails = {
-    weight: Number(totalWeight.toFixed(3)),
+    weight: totalWeight > 0 ? Math.max(0.001, Number(totalWeight.toFixed(3))) : 0,
+    ...(weightEstimated ? { weightEstimated: true } : {}),
     length: Number(parcelLength.toFixed(1)),
     width: Number(parcelWidth.toFixed(1)),
     height: Number(parcelHeight.toFixed(1)),
